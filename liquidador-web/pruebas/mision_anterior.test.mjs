@@ -124,4 +124,27 @@ describe("misión en producción esquema anterior", () => {
     assert.equal(ant.mision.valor, 1_000_000);
     assert.equal(ant.produccion, 38_510_000);
   });
+
+  it("producción normal + misión = producción (cumplimiento) del esquema anterior", () => {
+    const conMision = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 21_892_200, fecha, factura: "E1", estado: "CANCELADA", fechaPago: fecha },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 2, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
+    ];
+    const r = liquidarComercial(comercial, conMision, "2026-10", p, new Map(), new Map(), [], []);
+    const tramo = r.anteriorTramos;
+    assert.equal(tramo.produccionBase, 21_892_200);
+    assert.equal(tramo.mision.unidades, 2);
+    assert.equal(tramo.mision.valor, 2 * p.mision.valorFacturaAnterior);
+    assert.equal(tramo.produccionBase + tramo.mision.valor, tramo.produccion);
+    assert.equal(tramo.produccion, 21_892_200 + 2 * p.mision.valorFacturaAnterior);
+
+    const sinMision = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 21_892_200, fecha, factura: "E1", estado: "CANCELADA", fechaPago: fecha },
+    ];
+    const r0 = liquidarComercial(comercial, sinMision, "2026-10", p, new Map(), new Map(), [], []);
+    assert.equal(r0.anteriorTramos.mision.unidades, 0);
+    assert.equal(r0.anteriorTramos.mision.valor, 0);
+    assert.equal(r0.anteriorTramos.produccionBase, 21_892_200);
+    assert.equal(r0.anteriorTramos.produccionBase + r0.anteriorTramos.mision.valor, r0.anteriorTramos.produccion);
+  });
 });

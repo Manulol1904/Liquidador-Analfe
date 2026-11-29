@@ -15386,12 +15386,24 @@ window.ANALFE_EMPAQUETADO = "2026-11-29";
     const tramo = resultado.anteriorTramos;
     const reglas = obtenerParametros().anterior;
     const monto = resultado.pagoAnterior === null || resultado.pagoAnterior === void 0 ? "Pendiente" : moneda2(resultado.pagoAnterior);
-    const lineas = tramo && tramo.comision !== null ? [
-      ["Producción (cumplimiento)", `<span class="dinero">${moneda2(tramo.produccion)}</span>`],
-      ["Cumplimiento", `<span class="dinero">${porcentaje2(tramo.cumplimiento)}</span>`],
-      ["Tasa del tramo", `<span class="dinero">${porcentaje2(tramo.tasa)}</span> <span class="ayuda-campo">«${escaparHtml(describirTramo(tramo.cumplimiento, reglas))}»</span>`],
-      ["Base comisión", `<span class="dinero">${moneda2(tramo.produccionComision ?? tramo.produccion)}</span>`]
-    ] : [["Meta mensual", tramo && tramo.meta > 0 ? moneda2(tramo.meta) : "Pendiente"], ["Falta", "la meta de la política anterior"]];
+    let lineas;
+    if (tramo && tramo.comision !== null) {
+      const misionAnt = tramo.mision || resultado.misionAnterior || {};
+      const nMision = Number(misionAnt.unidades ?? misionAnt.facturas) || 0;
+      const valorMision = Number(misionAnt.valor ?? misionAnt.valorTotal) || 0;
+      const valorUnidad = Number(misionAnt.valorPorFactura ?? obtenerParametros().mision?.valorFacturaAnterior) || 0;
+      const produccionNormal = tramo.produccionBase ?? (Number(tramo.produccion) || 0) - valorMision;
+      lineas = [
+        ["Producción normal", `<span class="dinero">${moneda2(produccionNormal)}</span>`],
+        ["+ Misión internacional", `<span class="dinero">${moneda2(valorMision)}</span> <span class="ayuda-campo">${plural(nMision, "unidad", "unidades")} × ${moneda2(valorUnidad)}</span>`],
+        ["Producción (cumplimiento)", `<span class="dinero">${moneda2(tramo.produccion)}</span>`],
+        ["Cumplimiento", `<span class="dinero">${porcentaje2(tramo.cumplimiento)}</span>`],
+        ["Tasa del tramo", `<span class="dinero">${porcentaje2(tramo.tasa)}</span> <span class="ayuda-campo">«${escaparHtml(describirTramo(tramo.cumplimiento, reglas))}»</span>`],
+        ["Base comisión", `<span class="dinero">${moneda2(tramo.produccionComision ?? tramo.produccion)}</span>`]
+      ];
+    } else {
+      lineas = [["Meta mensual", tramo && tramo.meta > 0 ? moneda2(tramo.meta) : "Pendiente"], ["Falta", "la meta de la política anterior"]];
+    }
     if ((resultado.btlMes || []).length) {
       const sub = resultado.btlAnterior === null || resultado.ingresoBtlAnterior === null ? `<br><small>Pendiente</small>` : `<br><small>(tasa ${porcentaje2(resultado.tasaBtlAnterior)} sobre ${moneda2(resultado.ingresoBtlAnterior)})</small>`;
       lineas.push(["BTL (esquema anterior)", `<span class="dinero">${moneda2(resultado.btlAnterior)}</span>${sub}`]);

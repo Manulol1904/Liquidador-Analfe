@@ -1812,7 +1812,7 @@ function subnav(resultado) {
 /**
  * v17: encabezado de la ficha con tres tarjetas en horizontal y en este orden:
  * 1) Esquema anterior · 2) Política nueva · 3) BTL. Igual estructura: título, monto grande, sello «Paga» en la que gana
- * la transición («el mayor de los dos») y 2–4 líneas de detalle. Debajo: franja de resumen y avisos colapsables.
+ * la transición («el mayor de los dos») y las líneas de detalle. Debajo: franja de resumen y avisos colapsables.
  * Solo presentación: lee lo que ya calculó liquidarMes; no recalcula nada.
  */
 function tarjetaPago({ titulo, monto, paga = false, lineas = [], extra = "", clase = "" }) {
@@ -1835,14 +1835,24 @@ function tarjetaAnterior(resultado) {
   const tramo = resultado.anteriorTramos;
   const reglas = obtenerParametros().anterior;
   const monto = resultado.pagoAnterior === null || resultado.pagoAnterior === undefined ? "Pendiente" : moneda(resultado.pagoAnterior);
-  const lineas = tramo && tramo.comision !== null
-    ? [
+  let lineas;
+  if (tramo && tramo.comision !== null) {
+    const misionAnt = tramo.mision || resultado.misionAnterior || {};
+    const nMision = Number(misionAnt.unidades ?? misionAnt.facturas) || 0;
+    const valorMision = Number(misionAnt.valor ?? misionAnt.valorTotal) || 0;
+    const valorUnidad = Number(misionAnt.valorPorFactura ?? obtenerParametros().mision?.valorFacturaAnterior) || 0;
+    const produccionNormal = tramo.produccionBase ?? ((Number(tramo.produccion) || 0) - valorMision);
+    lineas = [
+      ["Producción normal", `<span class="dinero">${moneda(produccionNormal)}</span>`],
+      ["+ Misión internacional", `<span class="dinero">${moneda(valorMision)}</span> <span class="ayuda-campo">${plural(nMision, "unidad", "unidades")} × ${moneda(valorUnidad)}</span>`],
       ["Producción (cumplimiento)", `<span class="dinero">${moneda(tramo.produccion)}</span>`],
       ["Cumplimiento", `<span class="dinero">${porcentaje(tramo.cumplimiento)}</span>`],
       ["Tasa del tramo", `<span class="dinero">${porcentaje(tramo.tasa)}</span> <span class="ayuda-campo">«${escaparHtml(describirTramo(tramo.cumplimiento, reglas))}»</span>`],
       ["Base comisión", `<span class="dinero">${moneda(tramo.produccionComision ?? tramo.produccion)}</span>`],
-    ]
-    : [["Meta mensual", tramo && tramo.meta > 0 ? moneda(tramo.meta) : "Pendiente"], ["Falta", "la meta de la política anterior"]];
+    ];
+  } else {
+    lineas = [["Meta mensual", tramo && tramo.meta > 0 ? moneda(tramo.meta) : "Pendiente"], ["Falta", "la meta de la política anterior"]];
+  }
   // v21: la línea BTL solo aparece si el comercial tiene eventos BTL este mes (sin BTL, ni siquiera en $0).
   if ((resultado.btlMes || []).length) {
     const sub = resultado.btlAnterior === null || resultado.ingresoBtlAnterior === null
