@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import { produccionMisionNueva, clasificarProducto } from "../js/calculos.js";
 import { PARAMETROS_INICIALES } from "../js/parametros.js";
 import { leerDetalleProduccion } from "../js/carga.js";
+import { comercialSintetico } from "./fixtures/equipo_sintetico.mjs";
 
 const p = structuredClone(PARAMETROS_INICIALES);
-const comercial = { nombre: "Tatiana Acuña", nombreFacturacion: "Tatiana Acuña" };
+const comercial = { nombre: "Nombre21 Nombre37", nombreFacturacion: "Nombre21 Nombre37" };
 
 describe("misión desde producción", () => {
   it("clasifica 41703001 / Misión Internac como misión", () => {
@@ -18,10 +19,10 @@ describe("misión desde producción", () => {
 
   it("suma la BASE del comercial (sin usar valor fijo por factura)", () => {
     const filas = [
-      { asesor: "Tatiana Acuña", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A1" },
-      { asesor: "Tatiana Acuña", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A2" },
-      { asesor: "Carolina Gomez", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "B1" },
-      { asesor: "Tatiana Acuña", grupo: "Educación", cuenta: "41600511", base: 9_000_000, factura: "E1" },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A1" },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A2" },
+      { asesor: "Nombre12 Nombre43", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "B1" },
+      { asesor: "Nombre21 Nombre37", grupo: "Educación", cuenta: "41600511", base: 9_000_000, factura: "E1" },
     ];
     const r = produccionMisionNueva(filas, comercial, "2026-10", p);
     assert.equal(r.produccion, 31_000_000);
@@ -31,8 +32,8 @@ describe("misión desde producción", () => {
 
   it("si hay fecha, solo cuenta las del mes", () => {
     const filas = [
-      { asesor: "Tatiana Acuña", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 9, 10) },
-      { asesor: "Tatiana Acuña", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 8, 10) },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 9, 10) },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 8, 10) },
     ];
     const r = produccionMisionNueva(filas, comercial, "2026-10", p);
     assert.equal(r.produccion, 15_500_000);
@@ -43,21 +44,21 @@ describe("misión desde producción", () => {
       PRODUCTOS: [["Mes", "#", "Ingreso", "Costo"], ["OCTUBRE", "1", 100, 50]],
       "Misión": [
         ["NIT", "ENTIDAD", "ASESOR", "GRUPO", "SUBGRUPO", "SERVICIO", "CANTIDAD", "BASE"],
-        ["NIT 1", "Fondo", "Tatiana Acuña", "Misión Internac", "Misión Internac", "41703001 Ingreso", 1, 15_500_000],
+        ["NIT 1", "Fondo", "Nombre21 Nombre37", "Misión Internac", "Misión Internac", "41703001 Ingreso", 1, 15_500_000],
       ],
     };
     const detalle = leerDetalleProduccion(libro);
     assert.equal(detalle.length, 1);
-    assert.equal(detalle[0].asesor, "Tatiana Acuña");
+    assert.equal(detalle[0].asesor, "Nombre21 Nombre37");
     assert.equal(Number(detalle[0].base), 15_500_000);
   });
 
   it("si no hay detalle de Producción, usa las filas de Facturación/Misión Int.", async () => {
     const { liquidarComercial } = await import("../js/calculos.js");
     const comercial = {
-      ...PARAMETROS_INICIALES.comerciales[0],
-      nombre: "Carolina Gómez",
-      nombreFacturacion: "Carolina Gomez",
+      ...comercialSintetico(),
+      nombre: "Nombre12 Nombre32",
+      nombreFacturacion: "Nombre12 Nombre43",
       satisfaccion: 80,
       serfiscal: 100,
       ofertasAprobadas: 0,
@@ -72,7 +73,7 @@ describe("misión desde producción", () => {
       {
         elegida: false,
         hoja: "Misión Int. ",
-        asesor: "Carolina Gomez",
+        asesor: "Nombre12 Nombre43",
         grupo: "Misión Internacional ",
         cuenta: "41703001 Ingreso Misión Internacional",
         base: 42_384_081,
@@ -83,7 +84,7 @@ describe("misión desde producción", () => {
       {
         elegida: false,
         hoja: "Misión Int. ",
-        asesor: "Carolina Gomez",
+        asesor: "Nombre12 Nombre43",
         grupo: "Misión Internacional ",
         cuenta: "41703001 Ingreso Misión Internacional",
         base: 15_500_000,

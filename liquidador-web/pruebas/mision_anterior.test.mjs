@@ -6,14 +6,15 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { produccionAnterior, misionEsquemaAnterior, liquidarComercial, cantidadMision } from "../js/calculos.js";
 import { PARAMETROS_INICIALES } from "../js/parametros.js";
+import { comercialSintetico } from "./fixtures/equipo_sintetico.mjs";
 
 const p = structuredClone(PARAMETROS_INICIALES);
 assert.equal(p.mision.valorFacturaAnterior, 1_000_000);
 
 const comercial = {
-  ...p.comerciales.find((c) => c.nombre.includes("Hernando")) || p.comerciales[0],
-  nombre: "Hernando Rozo",
-  nombreFacturacion: "Hernando Rozo",
+  ...comercialSintetico(),
+  nombre: "Nombre14 Nombre44",
+  nombreFacturacion: "Nombre14 Nombre44",
   tieneEsquemaAnterior: true,
   satisfaccion: 80,
   serfiscal: 100,
@@ -39,7 +40,7 @@ describe("misión en producción esquema anterior", () => {
       {
         elegida: false,
         hoja: "Misión Int. ",
-        asesor: "Carolina Gomez",
+        asesor: "Nombre12 Nombre43",
         grupo: "Misión Interna",
         cuenta: "41703001 Ingreso Misión Internacional",
         cantidad: 2,
@@ -49,8 +50,8 @@ describe("misión en producción esquema anterior", () => {
         // Hoja Misión Int. real: sin columna ESTADO
       },
     ];
-    const carolina = { nombre: "Carolina Gómez", nombreFacturacion: "Carolina Gomez" };
-    const m = misionEsquemaAnterior(filas, carolina, "2026-10", p);
+    const nombre12 = { nombre: "Nombre12 Nombre32", nombreFacturacion: "Nombre12 Nombre43" };
+    const m = misionEsquemaAnterior(filas, nombre12, "2026-10", p);
     assert.equal(m.facturas, 2);
     assert.equal(m.unidades, 2);
     assert.equal(m.valor, 2_000_000);
@@ -58,8 +59,8 @@ describe("misión en producción esquema anterior", () => {
 
   it("Misión Int. sin ESTADO suma el millón a la producción", () => {
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 37_510_000, fecha, factura: "E1", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 37_510_000, fecha, factura: "E1", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1" },
     ];
     const ant = produccionAnterior(filas, comercial, "2026-10", p);
     assert.equal(ant.mision.unidades, 1);
@@ -70,9 +71,9 @@ describe("misión en producción esquema anterior", () => {
 
   it("suma CANTIDAD de varias facturas a valorFacturaAnterior", () => {
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 2_000_000, fecha, factura: "E1", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M2", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 2_000_000, fecha, factura: "E1", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M2", estado: "CANCELADA" },
       { elegida: false, hoja: "Misión Int. ", asesor: "Otro", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 2, base: 15_500_000, fecha, factura: "M3", estado: "CANCELADA" },
     ];
     const m = misionEsquemaAnterior(filas, comercial, "2026-10", p);
@@ -88,10 +89,10 @@ describe("misión en producción esquema anterior", () => {
 
   it("liquidarComercial refleja Misión en Producción (cumplimiento)", () => {
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 21_892_200, fecha, factura: "E1", estado: "CANCELADA", fechaPago: fecha },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M2", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M3", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 21_892_200, fecha, factura: "E1", estado: "CANCELADA", fechaPago: fecha },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M2", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M3", estado: "CANCELADA" },
     ];
     const r = liquidarComercial(comercial, filas, "2026-10", p, new Map(), new Map(), [], []);
     assert.equal(r.anteriorTramos.mision.facturas, 3);
@@ -101,10 +102,10 @@ describe("misión en producción esquema anterior", () => {
 
   it("NO CANCELADA no entra a la producción del esquema anterior", () => {
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 2_000_000, fecha, factura: "E1", estado: "CANCELADA" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 900_000, fecha, factura: "E2", estado: "NO CANCELADA " },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 2, base: 15_500_000, fecha, factura: "M2", estado: "NO CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 2_000_000, fecha, factura: "E1", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 900_000, fecha, factura: "E2", estado: "NO CANCELADA " },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 2, base: 15_500_000, fecha, factura: "M2", estado: "NO CANCELADA" },
     ];
     const ant = produccionAnterior(filas, comercial, "2026-10", p);
     assert.equal(ant.produccionBase, 2_000_000);
@@ -114,9 +115,9 @@ describe("misión en producción esquema anterior", () => {
 
   it("cargo parcial de Misión (BASE < valorFacturaNueva) no cuenta unidad", () => {
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 37_510_000, fecha, factura: "E1", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
-      { elegida: false, hoja: "Misión Int. ", asesor: "Hernando Rozo", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 1_421_600, fecha, factura: "M2", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 37_510_000, fecha, factura: "E1", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 15_500_000, fecha, factura: "M1", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre14 Nombre44", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 1_421_600, fecha, factura: "M2", estado: "CANCELADA" },
     ];
     const ant = produccionAnterior(filas, comercial, "2026-10", p);
     assert.equal(ant.mision.unidades, 1);

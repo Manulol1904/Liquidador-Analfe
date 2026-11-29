@@ -34,7 +34,7 @@
   {
    "hoja": "Explicación",
    "ref": "A6",
-   "texto_con_marcadores": "El ejercicio cubre a los siete comerciales activos ({persona}, {persona}, {persona}, {persona}, {persona}, {persona} Henríquez y {persona}). {persona} Pérez aparece como retirado y no liquida. Del Director Comercial y de Marketing se espera su básico y su oportunidad para completar el BTL de su línea."
+   "texto_con_marcadores": "El ejercicio cubre a los siete comerciales activos ({persona}, {persona}, {persona}, {persona}, {persona}, {persona} Nombre10 y {persona}). {persona} Pérez aparece como retirado y no liquida. Del Director Comercial y de Marketing se espera su básico y su oportunidad para completar el BTL de su línea."
   },
   {
    "hoja": "Explicación",
@@ -74,7 +74,7 @@
   {
    "hoja": "Explicación",
    "ref": "A67",
-   "texto_con_marcadores": "Siguen abiertos, y están marcados como tales: las rúbricas y evidencias de SERFISCAL, innovación y satisfacción; la constancia formal de participación material en el BTL, el cierre financiero certificado y la satisfacción del cliente del evento; el básico y la oportunidad del Director Comercial, para completar su línea de BTL; y la confirmación, si la jefatura la quiere revisar, de la meta individual de Misión ({valor_pesos} para cada comercial) frente a la meta de equipo. También queda por confirmar si la meta cultural de equipo de {valor_pesos} debe igualarse a la suma de las cuotas individuales (cartones × {valor_pesos} = {valor_pesos} con {numero} cartones)."
+   "texto_con_marcadores": "Siguen abiertos, y están marcados como tales: las rúbricas y evidencias de SERFISCAL, innovación y satisfacción; la constancia formal de participación material en el BTL, el cierre financiero certificado y la satisfacción del cliente del evento; el básico y la oportunidad del Director Comercial, para completar su línea de BTL; y la nombre08, si la jefatura la quiere revisar, de la meta individual de Misión ({valor_pesos} para cada comercial) frente a la meta de equipo. También queda por confirmar si la meta cultural de equipo de {valor_pesos} debe igualarse a la suma de las cuotas individuales (cartones × {valor_pesos} = {valor_pesos} con {numero} cartones)."
   },
   {
    "hoja": "Explicación",
@@ -159,7 +159,7 @@
   {
    "hoja": "Escenarios",
    "ref": "A122",
-   "texto_con_marcadores": "{persona} Gomez"
+   "texto_con_marcadores": "{persona} Nombre43"
   },
   {
    "hoja": "Escenarios",
@@ -269,7 +269,7 @@
   {
    "hoja": "Escenarios",
    "ref": "A148",
-   "texto_con_marcadores": "{persona} Gomez"
+   "texto_con_marcadores": "{persona} Nombre43"
   },
   {
    "hoja": "Escenarios",
@@ -324,7 +324,7 @@
   {
    "hoja": "Escenarios",
    "ref": "A166",
-   "texto_con_marcadores": "{persona} Gomez"
+   "texto_con_marcadores": "{persona} Nombre43"
   },
   {
    "hoja": "Escenarios",
@@ -359,7 +359,7 @@
   {
    "hoja": "Escenarios",
    "ref": "A177",
-   "texto_con_marcadores": "{persona} Gomez"
+   "texto_con_marcadores": "{persona} Nombre43"
   },
   {
    "hoja": "Escenarios",
@@ -404,7 +404,7 @@
   {
    "hoja": "Escenarios",
    "ref": "A192",
-   "texto_con_marcadores": "{persona} Gomez"
+   "texto_con_marcadores": "{persona} Nombre43"
   },
   {
    "hoja": "Escenarios",
@@ -509,7 +509,7 @@
   {
    "hoja": "Supuestos y pendientes",
    "ref": "B10",
-   "texto_con_marcadores": "FEOC {numero} de {persona} se trata como seminario de educación (evento 574), no como Misión, según el informe de eventos y la confirmación de jefatura."
+   "texto_con_marcadores": "FEOC {numero} de {persona} se trata como seminario de educación (evento 574), no como Misión, según el informe de eventos y la nombre08 de jefatura."
   },
   {
    "hoja": "Supuestos y pendientes",

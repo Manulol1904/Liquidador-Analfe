@@ -311,8 +311,8 @@ function aplicarEsquemaAnterior(libro) {
   const columnaMeta = encabezados.findIndex((texto) => texto.includes("meta_anterior") || texto.includes("meta anterior"));
   if (columnaMeta < 0) return;
   const columnaNombre = encabezados.findIndex((texto) => texto.includes("comercial") || texto === "asesor" || texto === "nombre");
-  const transicion = obtenerParametros().transicion || {};
-  const mes = document.querySelector("#mes-carga")?.value || transicion.inicio || transicion.desde || "";
+  const parametros = obtenerParametros();
+  const mes = document.querySelector("#mes-carga")?.value || parametros.periodo?.meses?.[0] || parametros.transicion?.inicio || parametros.transicion?.desde || "";
   const comerciales = obtenerParametros().comerciales;
   let aplicadas = 0;
   matriz.slice(1).forEach((fila) => {
@@ -524,7 +524,9 @@ function hojaPareceDetalleFacturacion(matriz) {
 /** Hojas de apoyo que no deben entrar a la liquidación (anuladas, auxiliares, balances). */
 function hojaDetalleIgnorada(nombre) {
   const n = normalizar(nombre).replace(/\s+/g, "");
-  return n.includes("anulad") || n.includes("auxiliar") || n.includes("balance") || n === "hoja2" || n === "hoja3" || n === "hoja4";
+  const lista = obtenerParametros().carga?.hojasIgnoradas;
+  const ignoradas = Array.isArray(lista) && lista.length ? lista.map((item) => normalizar(item).replace(/\s+/g, "")) : ["anulad", "auxiliar", "balance", "hoja2", "hoja3", "hoja4"];
+  return ignoradas.some((parte) => n.includes(parte) || n === parte);
 }
 
 /**
@@ -883,7 +885,7 @@ function zonaArchivo(tipo, titulo, conColumnas = true, ayuda = "") {
       </div>
       ${ayudaHtml}
       <div class="zona-archivo__vacio">
-        <span class="zona-archivo__icono" aria-hidden="true">⬆</span>
+        <span class="zona-archivo__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></span>
         <p>Arrastra el Excel aquí o <span class="enlace">elige un archivo</span></p>
         <small>.xlsx o .xls · se lee solo en este computador</small>
       </div>
@@ -1435,7 +1437,12 @@ export function iniciarCarga(contenedor) {
     evento.target.value = "";
     if (!archivo) return;
     cargarEncabezadosDeArchivo(archivo)
-      .then((e) => avisoBreve(`Encabezados cargados · ${plural(e.aplicados, "comercial", "comerciales")}`))
+      .then(() => {
+        const parametros = obtenerParametros();
+        const mes = document.querySelector("#mes-carga")?.value || parametros.periodo?.meses?.[0] || "";
+        const activos = (parametros.comerciales || []).filter((comercial) => !mes || (comercial.activoDesde || "0000-00") <= mes).length;
+        avisoBreve(`Encabezados cargados · ${plural(activos, "comercial activo", "comerciales activos")} + director`);
+      })
       .catch((error) => { const nota = contenedor.querySelector("#nota-encabezados"); if (nota) nota.textContent = error.message; });
   });
   contenedor.querySelector("#archivo-btl").addEventListener("change", (evento) => {

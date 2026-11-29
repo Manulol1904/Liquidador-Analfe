@@ -33,9 +33,15 @@ function aplicarEquipo(p, equipo) {
     nuevos += 1;
   }
   p.director = p.director || {};
-  for (const campo of ["nombre", "nombreCorto", "basico", "oportunidad"]) {
+  for (const campo of ["nombre", "nombreCorto", "basico", "oportunidad", "regla100BaseSocial"]) {
     const actual = p.director[campo];
     if ((actual === null || actual === undefined || actual === "") && equipo.director?.[campo] !== undefined) p.director[campo] = equipo.director[campo];
+  }
+  if (equipo.director?.porMes && typeof equipo.director.porMes === "object") {
+    p.director.porMes = p.director.porMes || {};
+    Object.entries(equipo.director.porMes).forEach(([mes, datos]) => {
+      p.director.porMes[mes] = { ...(p.director.porMes[mes] || {}), ...(datos || {}) };
+    });
   }
   p.btl = p.btl || {};
   if ((!Array.isArray(p.btl.eventos) || !p.btl.eventos.length) && Array.isArray(equipo.btlEventos)) p.btl.eventos = JSON.parse(JSON.stringify(equipo.btlEventos));

@@ -6,7 +6,7 @@
   <title>Liquidador de compensación variable · ANALFE</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/estilos.css?v=20261123h">
+  <link rel="stylesheet" href="css/estilos.css?v=20261129-v24">
   <script>
     (function () {
       var densidad = localStorage.getItem("analfe-densidad");
@@ -34,12 +34,10 @@
       <div class="barra-app__espacio"></div>
       <label class="selector-mes">Mes
         <select class="campo-editable" id="mes-carga" aria-label="Mes de liquidación">
-          <option value="2026-10" selected>Octubre 2026</option>
-          <option value="2026-11">Noviembre 2026</option>
-          <option value="2026-12">Diciembre 2026</option>
+          <!-- Las opciones salen de Parámetros › Período (periodo.meses); las llena js/main.js. -->
         </select>
       </label>
-      <p class="chip-simulacion">⚠ Simulación. No es un pago oficial</p>
+      <p class="chip-simulacion">Simulación. No es un pago oficial</p>
       <p id="aviso-cambios" class="badge badge--aviso" hidden>Cambios sin guardar</p>
       <button type="button" class="boton boton-densidad" id="btn-densidad">Compacto</button>
     </header>
@@ -52,6 +50,7 @@
       <a class="riel__paso" id="paso-btl" href="#btl" data-panel="btl"><span class="riel__circulo">5</span><span class="riel__corto">BTL</span><span class="riel__largo">BTL</span><span class="riel__punto" hidden></span></a>
       <a class="riel__paso" id="paso-director" href="#director" data-panel="director"><span class="riel__circulo">6</span><span class="riel__corto">Director</span><span class="riel__largo">Director</span><span class="riel__punto" hidden></span></a>
       <a class="riel__paso" id="paso-exportar" href="#exportar" data-panel="exportar"><span class="riel__circulo">7</span><span class="riel__corto">Exportar</span><span class="riel__largo">Exportar</span><span class="riel__punto" hidden></span></a>
+      <a class="riel__paso riel__paso--protegido" id="paso-escenarios" href="#escenarios" data-panel="escenarios" title="Protegido con clave"><span class="riel__circulo">8</span><span class="riel__corto">Escen.</span><span class="riel__largo">Comparación de escenarios</span><span class="riel__candado" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span class="riel__punto" hidden></span></a>
       <button type="button" class="riel__plegar" id="plegar-riel" aria-label="Contraer el menú">«</button>
     </nav>
 
@@ -63,6 +62,7 @@
       <section id="panel-btl" class="panel" hidden></section>
       <section id="panel-director" class="panel" hidden></section>
       <section id="panel-exportar" class="panel" hidden></section>
+      <section id="panel-escenarios" class="panel" hidden></section>
     </main>
   </div>
   <div class="avisos-breves" role="status" aria-live="polite"></div>

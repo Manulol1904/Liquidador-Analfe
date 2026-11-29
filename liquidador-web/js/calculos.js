@@ -51,10 +51,15 @@ export function factorMargen(margen, reglasMargen) {
  * ICA es un porcentaje del ingreso. GMF es un porcentaje del costo.
  */
 export function calcularMargen(ingreso, costo, costos) {
-  const ica = ingreso * costos.ica;
-  const gmf = costo * costos.gmf;
-  const utilidad = ingreso - costo - ica - gmf;
-  return utilidad / ingreso;
+  return utilidadBaseBtl(ingreso, costo, costos) / ingreso;
+}
+
+/**
+ * Utilidad base real de un evento: ingreso − costo − ICA (sobre ingreso) − GMF (sobre costo), sin comisiones.
+ * Única fórmula; la usan liquidarBtl y los exportadores (aunque el evento quede Pendiente).
+ */
+export function utilidadBaseBtl(ingreso, costo, costos) {
+  return ingreso - costo - ingreso * costos.ica - costo * costos.gmf;
 }
 
 /**
@@ -92,6 +97,51 @@ function texto(valor) {
   return normalizar(valor);
 }
 
+function mesesPeriodo(parametros) {
+  const lista = Array.isArray(parametros?.periodo?.meses) ? parametros.periodo.meses.filter((mes) => /^\d{4}-\d{2}$/.test(String(mes || ""))) : [];
+  return lista.length ? lista : ["2026-10", "2026-11", "2026-12"];
+}
+
+export function inicioTransicion(parametros) {
+  return parametros?.periodo?.transicionDesde || parametros?.transicion?.desde || parametros?.transicion?.inicio || mesesPeriodo(parametros)[0];
+}
+
+export function finTransicion(parametros) {
+  const meses = mesesPeriodo(parametros);
+  return parametros?.periodo?.transicionHasta || parametros?.transicion?.hasta || parametros?.transicion?.fin || meses[meses.length - 1];
+}
+
+export function aliasesCanalNacional(parametros) {
+  const lista = parametros?.canalNacional?.alias;
+  return Array.isArray(lista) && lista.length ? lista : ["Canal nacional"];
+}
+
+export function esCanalNacional(asesor, parametros) {
+  const nombre = texto(asesor);
+  return aliasesCanalNacional(parametros).some((alias) => nombre === texto(alias));
+}
+
+function directorMes(parametros, mes) {
+  const actual = parametros?.director?.porMes?.[mes];
+  const primero = mesesPeriodo(parametros)[0];
+  const vacio = !actual || ["metaBaseSocial", "cierreBaseSocial", "metaEduAt", "metaMisionReferencia"].every((clave) => actual[clave] === null || actual[clave] === undefined || actual[clave] === "");
+  if (actual && !(vacio && mes === primero)) return actual;
+  if (mes === primero) {
+    return {
+      metaBaseSocial: parametros?.director?.metaBaseSocialEquipo ?? null,
+      cierreBaseSocial: parametros?.director?.baseSocialCierreEquipo ?? null,
+      metaEduAt: parametros?.director?.metaEduAtEquipo ?? null,
+      metaMisionReferencia: parametros?.director?.metaMisionEquipo ?? null,
+    };
+  }
+  return {
+    metaBaseSocial: null,
+    cierreBaseSocial: null,
+    metaEduAt: null,
+    metaMisionReferencia: null,
+  };
+}
+
 /** Cuántos meses van desde el origen, contando el primero como 1. Octubre 2026 con origen 2026-10 devuelve 1. */
 export function pasosDeBaseSocial(mes, origen) {
   const [anioOrigen, mesOrigen] = origen.split("-").map(Number);
@@ -103,7 +153,7 @@ export function pasosDeBaseSocial(mes, origen) {
 
 /** Meta de base social por fórmula: Base 30 sep + pasos × incremento. */
 export function metaBaseSocialCalculada(comercial, mes, parametros) {
-  const pasos = pasosDeBaseSocial(mes, parametros?.baseSocial?.mesOrigen || "2026-10");
+  const pasos = pasosDeBaseSocial(mes, parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10");
   if (comercial?.baseSocialInicial === null || comercial?.baseSocialInicial === undefined || pasos === null) return null;
   const incremento = Number(parametros?.baseSocial?.incrementoPorMes);
   if (!Number.isFinite(incremento)) return null;
@@ -163,8 +213,10 @@ export function esCuentaAnticipo(cuenta, parametros) {
 }
 
 /** Esquema anterior: solo ESTADO exactamente CANCELADA (NO CANCELADA no entra). */
-export function esCancelada(fila) {
-  return texto(fila?.estado) === "cancelada";
+export function esCancelada(fila, parametros) {
+  const lista = parametros?.estados?.cuentan;
+  const permitidos = Array.isArray(lista) && lista.length ? lista.map(texto) : [texto("CANCELADA")];
+  return permitidos.includes(texto(fila?.estado));
 }
 
 /** Unidades de misión: columna CANTIDAD del Excel (p. ej. 2 → dos misiones). Sin dato = 1. */
@@ -180,10 +232,10 @@ export function cantidadMision(fila) {
 /**
  * Misión en esquema anterior: si no hay ESTADO (hoja incompleta) entra; si hay, solo CANCELADA.
  */
-export function estadoPermiteMisionAnterior(fila) {
+export function estadoPermiteMisionAnterior(fila, parametros) {
   const e = texto(fila?.estado);
   if (!e) return true;
-  return e === "cancelada";
+  return esCancelada(fila, parametros);
 }
 
 /**
@@ -207,7 +259,7 @@ export function misionEsquemaAnterior(filas, comercial, mes, parametros) {
   (filas || []).forEach((fila) => {
     if (asesorVacio(fila) || !mismaPersona(fila.asesor, comercial)) return;
     if (clasificarProducto(fila.grupo, fila.cuenta, parametros) !== "mision") return;
-    if (!estadoPermiteMisionAnterior(fila)) return;
+    if (!estadoPermiteMisionAnterior(fila, parametros)) return;
     if (!esMisionCompletaAnterior(fila, parametros)) return;
     if (!(fila.fecha instanceof Date) || !fechaEnMes(fila.fecha, mes)) return;
     const numero = String(fila.factura ?? "").trim();
@@ -252,7 +304,7 @@ export function cuentaEnProduccionAnterior(fila, parametros) {
  */
 export function produccionAnterior(filas, comercial, mes, parametros) {
   const lineas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila) && mismaPersona(fila.asesor, comercial)
-    && esCancelada(fila)
+    && esCancelada(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
     && cuentaEnProduccionAnterior(fila, parametros));
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
@@ -287,7 +339,7 @@ export function misionEsquemaAnteriorEquipo(filas, mes, parametros) {
   (filas || []).forEach((fila) => {
     if (asesorVacio(fila)) return;
     if (clasificarProducto(fila.grupo, fila.cuenta, parametros) !== "mision") return;
-    if (!estadoPermiteMisionAnterior(fila)) return;
+    if (!estadoPermiteMisionAnterior(fila, parametros)) return;
     if (!esMisionCompletaAnterior(fila, parametros)) return;
     if (!(fila.fecha instanceof Date) || !fechaEnMes(fila.fecha, mes)) return;
     const numero = String(fila.factura ?? "").trim();
@@ -314,7 +366,7 @@ export function misionEsquemaAnteriorEquipo(filas, mes, parametros) {
  */
 export function produccionTotalMes(filas, mes, parametros) {
   const lineasTodas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila)
-    && esCancelada(fila)
+    && esCancelada(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
     && cuentaEnProduccionAnteriorDirector(fila, parametros));
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
@@ -530,7 +582,7 @@ export function describirTramo(cumplimiento, reglas) {
  * con factura de octubre cuenta en octubre). «NO CANCELADA» no entra.
  */
 export function esRecaudo(fila, mes, _parametros) {
-  if (texto(fila.estado) !== "cancelada") return false;
+  if (!esCancelada(fila, _parametros)) return false;
   if (!(fila.fecha instanceof Date)) return false;
   return fechaEnMes(fila.fecha, mes);
 }
@@ -554,8 +606,8 @@ function deHojaElegida(fila, parametros) {
 }
 
 /** En el esquema anterior: CANCELADA, del mes (o sin fecha). NO CANCELADA y otro mes no entran. */
-function cuentaParaAnterior(fila, mes) {
-  if (!esCancelada(fila)) return false;
+function cuentaParaAnterior(fila, mes, parametros) {
+  if (!esCancelada(fila, parametros)) return false;
   if (!(fila.fecha instanceof Date)) return true;
   return fechaEnMes(fila.fecha, mes);
 }
@@ -688,6 +740,20 @@ export function produccionMisionNueva(filasProduccion, comercial, mes, parametro
 }
 
 /**
+ * Peso de la producción de Misión Internacional dentro de las ventas de la política nueva.
+ * Liquidación oficial: parametros.mision.factorPoliticaNueva = 1 (100 % de la BASE producida).
+ * Los escenarios de comparación (js/escenarios.js) cambian este valor en una COPIA de los parámetros;
+ * el esquema anterior (CANTIDAD × valorFacturaAnterior) no lo lee.
+ * Sin dato o inválido (configuración guardada vieja) = sin ponderar, como antes del escenario.
+ */
+export function factorMisionPoliticaNueva(parametros) {
+  const crudo = parametros?.mision?.factorPoliticaNueva;
+  if (crudo === null || crudo === undefined || crudo === "") return 1;
+  const factor = Number(crudo);
+  return Number.isFinite(factor) && factor >= 0 ? factor : 1;
+}
+
+/**
  * Liquidación de un comercial en un mes.
  * Devuelve score, pagos y la lista de datos que faltan. No inventa el margen.
  * filasProduccionDetalle: líneas ASESOR/BASE del libro de Producción (Misión Internacional).
@@ -698,7 +764,7 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
   const anteriores = filas.filter((fila) => deHojaElegida(fila, parametros)
     && !asesorVacio(fila)
     && mismaPersona(fila.asesor, comercial)
-    && cuentaParaAnterior(fila, mes));
+    && cuentaParaAnterior(fila, mes, parametros));
   anteriores.forEach((fila) => {
     if (!(fila.fecha instanceof Date)) avisos.push(`La factura ${fila.factura || "sin número"} no tiene fecha.`);
   });
@@ -745,7 +811,7 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     misionDesdeProduccion = produccionMisionNueva(filas, comercial, mes, parametros);
   }
   if (misionDesdeProduccion.lineas.length) {
-    ventas.mision = misionDesdeProduccion.produccion;
+    ventas.mision = misionDesdeProduccion.produccion * factorMisionPoliticaNueva(parametros);
     misionDesdeProduccion.lineas.forEach((fila, indice) => {
       const numero = String(fila.factura ?? "").trim();
       facturasMision.add(numero || `misi-${fila.hoja || ""}-${indice}`);
@@ -844,7 +910,7 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     if (produccionMes.lineas.some((fila) => leerTasa(fila.comision) === null)) avisos.push("El archivo no trae % de comisión");
   }
 
-  const enPeriodo = mes >= parametros.transicion.desde && mes <= parametros.transicion.hasta;
+  const enPeriodo = mes >= inicioTransicion(parametros) && mes <= finTransicion(parametros);
   let transicion = { esquema: "nueva", pagada: pagoNuevo };
   if (pagoNuevo === null) transicion = { esquema: "pendiente", pagada: null };
   else if (enPeriodo && pagoAnterior !== null) {
@@ -874,7 +940,7 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
 
   const trabajados = Number(comercial.diasTrabajados);
   const diasMes = Number(comercial.diasMes);
-  const prorrateo = mes === comercial.activoDesde && comercial.activoDesde !== parametros.transicion.desde
+  const prorrateo = mes === comercial.activoDesde && comercial.activoDesde !== inicioTransicion(parametros)
     ? {
       diasTrabajados: comercial.diasTrabajados,
       diasMes: comercial.diasMes,
@@ -925,7 +991,7 @@ function textoPorcentaje(valor) {
   return `${Math.round(Number(valor) * 100)} %`;
 }
 
-function bandaMargen(margen, reglas) {
+export function bandaMargen(margen, reglas) {
   if (margen < reglas.umbralBajo) return `Menor al ${textoPorcentaje(reglas.umbralBajo)} · ${textoPorcentaje(reglas.factorBajo)}`;
   if (margen <= reglas.umbralAlto) return `Entre ${textoPorcentaje(reglas.umbralBajo)} y ${textoPorcentaje(reglas.umbralAlto)} · ${textoPorcentaje(reglas.factorMedio)}`;
   return `Mayor al ${textoPorcentaje(reglas.umbralAlto)} · ${textoPorcentaje(reglas.factorAlto)}`;
@@ -1053,7 +1119,8 @@ function armarFicha(comercial, filas, mes, parametros, margenes, facturaAEvento,
     facturas: datos.facturasMision.size,
     valorPorFactura: parametros.mision.valorFacturaNueva,
     valorReal: valorRealMision,
-    ventaReconocida: valorRealMision,
+    factorPoliticaNueva: factorMisionPoliticaNueva(parametros),
+    ventaReconocida: valorRealMision * factorMisionPoliticaNueva(parametros),
     origen: "produccion",
     lineas: lineasMisionProd,
   };
@@ -1203,7 +1270,8 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   const eduAtExtra = Number(extras.eduAtExtra);
   if (Number.isFinite(eduAtExtra) && eduAtExtra !== 0) ventas.eduAt += eduAtExtra;
   // Meta Edu/AT del director: parámetro fijo (metaEduAtEquipo). Meta misión = suma de comerciales.
-  const metaEduAtCrudo = parametros.director.metaEduAtEquipo;
+  const datosMesDirector = directorMes(parametros, mes);
+  const metaEduAtCrudo = datosMesDirector.metaEduAt;
   const metaEduAt = metaEduAtCrudo === null || metaEduAtCrudo === undefined || metaEduAtCrudo === ""
     ? null
     : Number(metaEduAtCrudo);
@@ -1234,12 +1302,12 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   const sinDato = resultados.filter((item) => !item.baseSocial.neutral && item.baseSocial.cierre === null);
   const medidos = resultados.filter((item) => !item.baseSocial.neutral && item.baseSocial.cierre !== null);
   // Meta del director = parámetro fijo (p. ej. 576), no la suma de comerciales.
-  const metaFijaCrudo = parametros.director.metaBaseSocialEquipo;
+  const metaFijaCrudo = datosMesDirector.metaBaseSocial;
   const metaEquipo = metaFijaCrudo === null || metaFijaCrudo === undefined || metaFijaCrudo === ""
     ? null
     : Number(metaFijaCrudo);
   if (!(metaEquipo > 0)) faltantes.push("meta de base social del director (Parámetros)");
-  const cierreFijoCrudo = parametros.director.baseSocialCierreEquipo;
+  const cierreFijoCrudo = datosMesDirector.cierreBaseSocial;
   const cierreFijo = cierreFijoCrudo === null || cierreFijoCrudo === undefined || cierreFijoCrudo === ""
     ? null
     : Number(cierreFijoCrudo);
@@ -1247,7 +1315,7 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
     // Suma de cierres del equipo (Parámetros): p. ej. 570.
     const cumplimiento = metaEquipo > 0 ? cierreFijo / metaEquipo : 0;
     // Regla del 100 % también para el director en base social.
-    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, true);
+    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial !== false);
     puntos.baseCierre = cierreFijo;
     puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
     puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;
@@ -1256,7 +1324,7 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   } else {
     const cierre = medidos.reduce((s, item) => s + item.baseSocial.cierre, 0);
     const cumplimiento = metaEquipo > 0 ? cierre / metaEquipo : 0;
-    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, true);
+    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial !== false);
     puntos.baseCierre = cierre;
     puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
     puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;
@@ -1361,7 +1429,7 @@ export function liquidarBtl(evento, contexto, parametros) {
   const ica = ingreso * parametros.costos.ica;
   const gmf = costo * parametros.costos.gmf;
   // Utilidad base real: ingresos − total costos − ICA (sobre ingresos) − 4×1000 (sobre el costo), sin comisiones.
-  const utilidad = ingreso - costo - ica - gmf;
+  const utilidad = utilidadBaseBtl(ingreso, costo, parametros.costos);
   // v19: la tabla se evalúa con el margen bruto (ingresos − total costos) / ingresos; el neto se informa aparte.
   const margenBruto = (ingreso - costo) / ingreso;
   const margenNeto = calcularMargen(ingreso, costo, parametros.costos);
@@ -1501,7 +1569,7 @@ export function liquidarMes(filas, eventos, parametros, mes, facturaAEvento, fil
   };
   const elegido = director[parametros.director.metodo] || director.totales;
   director.elegido = elegido;
-  const enPeriodo = mes >= parametros.transicion.desde && mes <= parametros.transicion.hasta;
+  const enPeriodo = mes >= inicioTransicion(parametros) && mes <= finTransicion(parametros);
   let transicion = { esquema: "nueva", pagada: elegido?.pago ?? null };
   if (!elegido || elegido.pago === null) transicion = { esquema: "pendiente", pagada: null };
   else if (enPeriodo && pagoAnterior !== null) {

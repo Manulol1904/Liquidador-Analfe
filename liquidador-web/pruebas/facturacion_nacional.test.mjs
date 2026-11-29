@@ -13,21 +13,21 @@ function libroNacionalSintetico() {
   return {
     "Facturacion ": [
       encabezados,
-      ["FV1", "NIT 1", "Fondo A", "Hernando Rozo", "Educación", "Diplomados", "41601303 Diplomado", 1, 3_200_000, 0, 3_200_000, new Date(Date.UTC(2026, 9, 5, 5, 0, 0)), new Date(Date.UTC(2026, 9, 16, 5, 0, 0)), "CANCELADA"],
-      ["FV2", "NIT 2", "Fondo B", "Carolina Gomez", "Educación", "Seminario", "41600511 Seminario", 1, 2_000_000, 0, 2_000_000, new Date(Date.UTC(2026, 9, 10, 5, 0, 0)), new Date(Date.UTC(2026, 9, 20, 5, 0, 0)), "CANCELADA"],
+      ["FV1", "NIT 1", "Fondo A", "Nombre14 Nombre44", "Educación", "Diplomados", "41601303 Diplomado", 1, 3_200_000, 0, 3_200_000, new Date(Date.UTC(2026, 9, 5, 5, 0, 0)), new Date(Date.UTC(2026, 9, 16, 5, 0, 0)), "CANCELADA"],
+      ["FV2", "NIT 2", "Fondo B", "Nombre12 Nombre43", "Educación", "Seminario", "41600511 Seminario", 1, 2_000_000, 0, 2_000_000, new Date(Date.UTC(2026, 9, 10, 5, 0, 0)), new Date(Date.UTC(2026, 9, 20, 5, 0, 0)), "CANCELADA"],
     ],
     "Misión Int. ": [
       encabezados,
-      ["FV3", "NIT 3", "Fondo C", "Carolina Gomez", "Misión Internacional ", "Misión Internacional ", "41703001 Ingreso Misión Internacional", 1, 15_500_000, 0, 15_500_000, new Date(Date.UTC(2026, 9, 30, 5, 0, 0)), new Date(Date.UTC(2026, 9, 22, 5, 0, 0)), "CANCELADA"],
-      ["FV4", "NIT 4", "Fondo D", "Tatiana Acuña", "Misión Internacional ", "Misión Internacional ", "41703001 Ingreso Misión Internacional", 1, 15_500_000, 0, 15_500_000, new Date(Date.UTC(2026, 9, 5, 5, 0, 0)), null, "NO CANCELADA"],
+      ["FV3", "NIT 3", "Fondo C", "Nombre12 Nombre43", "Misión Internacional ", "Misión Internacional ", "41703001 Ingreso Misión Internacional", 1, 15_500_000, 0, 15_500_000, new Date(Date.UTC(2026, 9, 30, 5, 0, 0)), new Date(Date.UTC(2026, 9, 22, 5, 0, 0)), "CANCELADA"],
+      ["FV4", "NIT 4", "Fondo D", "Nombre21 Nombre37", "Misión Internacional ", "Misión Internacional ", "41703001 Ingreso Misión Internacional", 1, 15_500_000, 0, 15_500_000, new Date(Date.UTC(2026, 9, 5, 5, 0, 0)), null, "NO CANCELADA"],
     ],
     "BTL ": [
       encabezados,
-      ["FV5", "NIT 5", "Fondo E", "Hernando Rozo", "BTL", "Eventos", "41702003 Eventos Fiestas", 1, 3_580_000, 0, 3_580_000, new Date(Date.UTC(2026, 9, 19, 5, 0, 0)), null, "CANCELADA"],
+      ["FV5", "NIT 5", "Fondo E", "Nombre14 Nombre44", "BTL", "Eventos", "41702003 Eventos Fiestas", 1, 3_580_000, 0, 3_580_000, new Date(Date.UTC(2026, 9, 19, 5, 0, 0)), null, "CANCELADA"],
     ],
     Anuladas: [
       encabezados,
-      ["FEA1", "NIT 6", "Fondo F", "Carolina Gomez", "Educación", "Seminario", "27209503 Ant. Seminario", 1, 270_000, 0, 270_000, new Date(Date.UTC(2026, 9, 30, 5, 0, 0)), null, "ANULADA"],
+      ["FEA1", "NIT 6", "Fondo F", "Nombre12 Nombre43", "Educación", "Seminario", "27209503 Ant. Seminario", 1, 270_000, 0, 270_000, new Date(Date.UTC(2026, 9, 30, 5, 0, 0)), null, "ANULADA"],
     ],
     "Auxiliar ": [["ANALFE"], ["Informe de Ventas"]],
     Hoja2: [["Factura", "Fecha_"], ["FV1", new Date(Date.UTC(2026, 10, 3, 5, 0, 0))]],
@@ -65,7 +65,7 @@ describe("facturación nacional (Facturacion + Misión + BTL)", () => {
   it("leerDetalleProduccion y Misión suman BASE del comercial", () => {
     const detalle = leerDetalleProduccion(libroNacionalSintetico());
     assert.equal(detalle.length, 5);
-    const r = produccionMisionNueva(detalle, { nombre: "Carolina Gómez", nombreFacturacion: "Carolina Gomez" }, "2026-10", PARAMETROS_INICIALES);
+    const r = produccionMisionNueva(detalle, { nombre: "Nombre12 Nombre32", nombreFacturacion: "Nombre12 Nombre43" }, "2026-10", PARAMETROS_INICIALES);
     assert.equal(r.produccion, 15_500_000);
     assert.equal(r.facturas, 1);
   });

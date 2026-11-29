@@ -26,7 +26,7 @@ export function htmlSeccionBtl() {
       <p class="nota-union">Cargue el Excel de liquidación / ejecución de cada evento (uno o varios). La app toma <strong>Total ingresos</strong> y <strong>Total costos</strong> de la columna EJECUCIÓN y el <strong>Excedente neto</strong> de la columna PRESUPUESTO; las reglas, topes y porcentajes salen de Parámetros. Asigne cada evento a su comercial: el archivo no lo trae.</p>
       <div class="zona-btl" data-zona-btl role="button" tabindex="0" aria-label="Eventos BTL: arrastra uno o varios Excel o pulsa para elegir">
         <input class="sr-solo" type="file" id="archivo-btl-eventos" accept=".xlsx,.xls" multiple tabindex="-1">
-        <span class="zona-archivo__icono" aria-hidden="true">⬆</span>
+        <span class="zona-archivo__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></span>
         <p>Arrastra aquí los Excel de los eventos o <span class="enlace">elige archivos</span></p>
         <small>.xlsx · uno o varios · se leen solo en este computador</small>
       </div>
@@ -41,9 +41,9 @@ export function htmlSeccionBtl() {
 }
 
 function opcionesMes(actual) {
-  const anio = Number(String(actual || obtenerParametros().transicion?.desde || "2026").slice(0, 4)) || 2026;
-  const lista = [];
-  for (const a of [anio - 1, anio, anio + 1]) for (let m = 1; m <= 12; m += 1) lista.push(`${a}-${String(m).padStart(2, "0")}`);
+  const parametros = obtenerParametros();
+  const base = Array.isArray(parametros.periodo?.meses) && parametros.periodo.meses.length ? parametros.periodo.meses : [actual].filter(Boolean);
+  const lista = [...new Set([...base, actual].filter(Boolean))].sort();
   return `<option value="">Elija el mes</option>` + lista.map((m) => `<option value="${m}" ${m === actual ? "selected" : ""}>${MESES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</option>`).join("");
 }
 

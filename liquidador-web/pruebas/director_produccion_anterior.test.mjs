@@ -24,21 +24,21 @@ describe("producción anterior del director", () => {
 
   it("base 230.256.640 + 14 misiones × 1M = 244.256.640", () => {
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 100_000_000, fecha, factura: "E1", estado: "CANCELADA" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "Asistencia Técnica", cuenta: "41707015", base: 122_746_640, fecha, factura: "T1", estado: "CANCELADA" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Consuelo Castro", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, factura: "J1", estado: "CANCELADA" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Lynette Arango", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, factura: "J2", estado: "CANCELADA" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Oriette Henriquez", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, factura: "J3", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 100_000_000, fecha, factura: "E1", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre21 Nombre37", grupo: "Asistencia Técnica", cuenta: "41707015", base: 122_746_640, fecha, factura: "T1", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre13 Nombre23", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, factura: "J1", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre19 Nombre26", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, factura: "J2", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre20 Nombre11", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, factura: "J3", estado: "CANCELADA" },
       { elegida: true, hoja: "Facturacion ", asesor: "Direccion Comercial ", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, factura: "J4", estado: "CANCELADA" },
       { elegida: true, hoja: "Facturacion ", asesor: "Direccion Comercial ", grupo: "Educación", cuenta: "41601201", base: 1_000_000, fecha, factura: "D1", estado: "CANCELADA" },
       { elegida: true, hoja: "Facturacion ", asesor: "Direccion Comercial ", grupo: "Educación", cuenta: "41601001", base: 1_440_000, fecha, factura: "D2", estado: "CANCELADA" },
       { elegida: true, hoja: "Facturacion ", asesor: "Direccion Comercial ", grupo: "Educación", cuenta: "27209504", base: 270_000, fecha, factura: "D3", estado: "CANCELADA" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "BTL", cuenta: "27209528", base: 8_400_000, fecha, factura: "B1", estado: "CANCELADA" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Nombre21 Nombre37", grupo: "BTL", cuenta: "27209528", base: 8_400_000, fecha, factura: "B1", estado: "CANCELADA" },
       // 14 misiones completas CANCELADA
       ...Array.from({ length: 14 }, (_, i) => ({
         elegida: false,
         hoja: "Misión Int. ",
-        asesor: "Hernando Rozo",
+        asesor: "Nombre14 Nombre44",
         grupo: "Misión Internacional ",
         cuenta: "41703001",
         cantidad: 1,
@@ -47,7 +47,7 @@ describe("producción anterior del director", () => {
         factura: `M${i + 1}`,
         estado: "CANCELADA",
       })),
-      { elegida: false, hoja: "Misión Int. ", asesor: "Carolina Gomez", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 1_421_600, fecha, factura: "MPARCIAL", estado: "CANCELADA" },
+      { elegida: false, hoja: "Misión Int. ", asesor: "Nombre12 Nombre43", grupo: "Misión Internacional ", cuenta: "41703001", cantidad: 1, base: 1_421_600, fecha, factura: "MPARCIAL", estado: "CANCELADA" },
     ];
     const total = produccionTotalMes(filas, "2026-10", p);
     assert.equal(total.baseFacturacion, 230_256_640);

@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { metodosDirector, liquidarComercial, factorCurva } from "../js/calculos.js";
 import { PARAMETROS_INICIALES } from "../js/parametros.js";
+import { comercialSintetico } from "./fixtures/equipo_sintetico.mjs";
 
 const p = structuredClone(PARAMETROS_INICIALES);
 
@@ -80,7 +81,7 @@ describe("meta base social director", () => {
 describe("ajuste / reliquidación", () => {
   it("pagoAjustado = transición + ajusteValor", () => {
     const comercial = {
-      ...p.comerciales[0],
+      ...comercialSintetico(),
       ajusteValor: 150_000,
       ajusteMes: "2026-10",
       ajusteNota: "corrección octubre",

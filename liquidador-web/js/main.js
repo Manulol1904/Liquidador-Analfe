@@ -7,6 +7,7 @@ import { iniciarCarga, obtenerEventos, obtenerFacturacion } from "./carga.js";
 import { iniciarFormularioParametros, obtenerParametros } from "./parametros.js";
 import { cargarEncabezadosLocales } from "./encabezados.js";
 import { pintarVistas } from "./vistas.js?v=20261123h";
+import { iniciarUiTablas } from "./ui_tablas.js";
 
 const pasos = [...document.querySelectorAll(".riel__paso")];
 const HASH = {
@@ -17,9 +18,10 @@ const HASH = {
   btl: "btl",
   director: "director",
   exportar: "exportar",
+  escenarios: "escenarios",
 };
 const DESDE_HASH = Object.fromEntries(Object.entries(HASH).map(([panel, hash]) => [hash, panel]));
-const REQUIERE_FACTURACION = new Set(["equipo", "detalle", "btl", "director", "exportar"]);
+const REQUIERE_FACTURACION = new Set(["equipo", "detalle", "btl", "director", "exportar", "escenarios"]);
 
 function hayFacturacion() {
   return obtenerFacturacion().length > 0;
@@ -123,25 +125,15 @@ aplicarDensidad(document.documentElement.dataset.densidad === "comodo" ? "comodo
 function llenarMeses() {
   const select = document.querySelector("#mes-carga");
   if (!select) return;
-  const transicion = obtenerParametros().transicion || {};
+  const parametros = obtenerParametros();
+  const periodo = parametros.periodo || {};
+  const meses = Array.isArray(periodo.meses) && periodo.meses.length ? periodo.meses : [parametros.transicion?.inicio || parametros.transicion?.desde].filter(Boolean);
   const nombres = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-  const partes = (valor) => String(valor || "").split("-").map(Number);
-  let [anio, mes] = partes(transicion.inicio || transicion.desde);
-  const [anioFin, mesFin] = partes(transicion.fin || transicion.hasta);
-  if (!anio || !mes || !anioFin || !mesFin) return;
-  const actual = select.value || transicion.inicio || transicion.desde || "";
-  const opciones = [];
-  let guardia = 0;
-  while ((anio < anioFin || (anio === anioFin && mes <= mesFin)) && guardia < 36) {
-    const valor = `${anio}-${String(mes).padStart(2, "0")}`;
-    opciones.push(`<option value="${valor}">${nombres[mes - 1]} ${anio}</option>`);
-    mes += 1;
-    if (mes > 12) {
-      mes = 1;
-      anio += 1;
-    }
-    guardia += 1;
-  }
+  const actual = select.value || meses[0] || "";
+  const opciones = meses.map((valor) => {
+    const [anio, mes] = String(valor).split("-").map(Number);
+    return `<option value="${valor}">${nombres[(mes || 1) - 1]} ${anio || ""}</option>`;
+  });
   const firma = opciones.join("");
   if (select.dataset.meses === firma) return;
   select.dataset.meses = firma;
@@ -154,6 +146,7 @@ iniciarCarga(document.querySelector("#panel-cargar"));
 iniciarFormularioParametros(document.querySelector("#panel-parametros"));
 pintarVistas();
 actualizarPasos();
+iniciarUiTablas();
 document.addEventListener("liquidacion-actualizada", () => {
   llenarMeses();
   pintarVistas();

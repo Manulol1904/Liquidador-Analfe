@@ -1,0 +1,8 @@
+privado/
+**/privado/
+**/encabezados_comerciales.json
+liquidador-web/js/equipo.js
+*.xlsx
+!**/plantillas/*.xlsx
+!**/pruebas/*_sintetico.xlsx
+*.zip

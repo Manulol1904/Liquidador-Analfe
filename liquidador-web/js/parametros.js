@@ -6,7 +6,8 @@
 
 import { avisarCambiosGuardados, avisarCambiosSinGuardar, avisoBreve, escaparHtml, nombreVisible, numeroFlexible, numeroPesos } from "./utilidades.js";
 
-import { EQUIPO_INICIAL } from "./equipo.js";
+import { EQUIPO_INICIAL } from "./equipo_vacio.js";
+import { candadoConfigurado, estaDesbloqueado } from "./candado.js";
 
 const CLAVE_GUARDADO = "liquidador-analfe-parametros";
 const clonarEquipo = (x) => JSON.parse(JSON.stringify(x));
@@ -16,6 +17,63 @@ function clonar(objeto) {
   return JSON.parse(JSON.stringify(objeto));
 }
 
+function normalizarMes(mes) {
+  return /^\d{4}-\d{2}$/.test(String(mes || "")) ? String(mes) : "";
+}
+
+function mesesDelPeriodo(parametros = PARAMETROS_INICIALES) {
+  const lista = Array.isArray(parametros?.periodo?.meses) ? parametros.periodo.meses.map(normalizarMes).filter(Boolean) : [];
+  return lista.length ? lista : ["2026-10", "2026-11", "2026-12"];
+}
+
+function mesInicial(parametros = PARAMETROS_INICIALES) {
+  return mesesDelPeriodo(parametros)[0] || "2026-10";
+}
+
+function mesFinal(parametros = PARAMETROS_INICIALES) {
+  const meses = mesesDelPeriodo(parametros);
+  return meses[meses.length - 1] || "2026-12";
+}
+
+function asegurarPeriodo(parametros) {
+  if (!parametros.periodo || typeof parametros.periodo !== "object") parametros.periodo = {};
+  const meses = mesesDelPeriodo(parametros);
+  parametros.periodo.meses = meses;
+  if (!normalizarMes(parametros.periodo.transicionDesde)) parametros.periodo.transicionDesde = parametros.transicion?.desde || parametros.transicion?.inicio || meses[0];
+  if (!normalizarMes(parametros.periodo.transicionHasta)) parametros.periodo.transicionHasta = parametros.transicion?.hasta || parametros.transicion?.fin || meses[meses.length - 1];
+  if (!parametros.transicion || typeof parametros.transicion !== "object") parametros.transicion = {};
+  parametros.transicion.inicio = meses[0];
+  parametros.transicion.fin = meses[meses.length - 1];
+  parametros.transicion.desde = parametros.periodo.transicionDesde;
+  parametros.transicion.hasta = parametros.periodo.transicionHasta;
+}
+
+/** combinar() solo conserva las claves que existen en los valores iniciales; los meses agregados al período se perderían. */
+function conservarMesesAgregados(destino, guardado) {
+  const porMes = guardado?.director?.porMes;
+  if (!esObjeto(porMes) || !esObjeto(destino?.director)) return;
+  if (!esObjeto(destino.director.porMes)) destino.director.porMes = {};
+  Object.entries(porMes).forEach(([mes, datosMes]) => {
+    if (!normalizarMes(mes) || !esObjeto(datosMes)) return;
+    destino.director.porMes[mes] = { ...(destino.director.porMes[mes] || {}), ...clonar(datosMes) };
+  });
+}
+
+function asegurarDirectorPorMes(parametros) {
+  const meses = mesesDelPeriodo(parametros);
+  if (!parametros.director || typeof parametros.director !== "object") parametros.director = {};
+  if (!parametros.director.porMes || typeof parametros.director.porMes !== "object") parametros.director.porMes = {};
+  meses.forEach((mes, indice) => {
+    const actual = parametros.director.porMes[mes] || {};
+    parametros.director.porMes[mes] = {
+      metaBaseSocial: actual.metaBaseSocial ?? (indice === 0 ? parametros.director.metaBaseSocialEquipo ?? null : null),
+      cierreBaseSocial: actual.cierreBaseSocial ?? (indice === 0 ? parametros.director.baseSocialCierreEquipo ?? null : null),
+      metaEduAt: actual.metaEduAt ?? (indice === 0 ? parametros.director.metaEduAtEquipo ?? null : null),
+      metaMisionReferencia: actual.metaMisionReferencia ?? (indice === 0 ? parametros.director.metaMisionEquipo ?? null : null),
+    };
+  });
+}
+
 /**
  * Valores iniciales.
  * Comerciales y base social: matrices y parametros.xlsx de octubre 2026.
@@ -23,6 +81,11 @@ function clonar(objeto) {
  * EduAT de noviembre y diciembre de varios comerciales: PENDIENTE (null).
  */
 export const PARAMETROS_INICIALES = {
+  periodo: {
+    meses: ["2026-10", "2026-11", "2026-12"],
+    transicionDesde: "2026-10",
+    transicionHasta: "2026-12",
+  },
   pesos: {
     ventas: 45,
     baseSocial: 20,
@@ -50,6 +113,13 @@ export const PARAMETROS_INICIALES = {
   carga: {
     hojaResumenAnterior: "hoja4",
     toleranciaPesos: 1,
+    hojasIgnoradas: ["anulad", "auxiliar", "balance", "hoja2", "hoja3", "hoja4"],
+  },
+  estados: {
+    cuentan: ["CANCELADA"],
+  },
+  canalNacional: {
+    alias: ["Direccion Comercial"],
   },
   anticipos: {
     prefijoCuenta: "27209",
@@ -92,6 +162,18 @@ export const PARAMETROS_INICIALES = {
   mision: {
     valorFacturaNueva: 15500000,
     valorFacturaAnterior: 1000000,
+    /** Liquidación oficial: Misión entra a la política nueva al 100 % de lo producido. No se edita en pantalla. */
+    factorPoliticaNueva: 1,
+  },
+  /**
+   * Escenarios de comparación (pestaña protegida «Comparación de escenarios»). No cambian la liquidación oficial.
+   * misionInternacional: la política nueva se recalcula con Misión al factor × lo producido por cada comercial.
+   */
+  escenarios: {
+    misionInternacional: {
+      factor: 0.1,
+      aplicaA: "politicaNueva",
+    },
   },
   cultural: {
     valorCarton: 40000,
@@ -158,9 +240,29 @@ export const PARAMETROS_INICIALES = {
     ...clonarEquipo(EQUIPO_INICIAL.director),
     metodo: "totales",
     regla100: false,
-    /** Meta de base social del director (fija; no es la suma de comerciales). */
+    regla100BaseSocial: true,
+    porMes: {
+      "2026-10": {
+        metaBaseSocial: null,
+        cierreBaseSocial: null,
+        metaEduAt: null,
+        metaMisionReferencia: null,
+      },
+      "2026-11": {
+        metaBaseSocial: null,
+        cierreBaseSocial: null,
+        metaEduAt: null,
+        metaMisionReferencia: null,
+      },
+      "2026-12": {
+        metaBaseSocial: null,
+        cierreBaseSocial: null,
+        metaEduAt: null,
+        metaMisionReferencia: null,
+      },
+    },
+    /** Respaldo de migración; el cálculo nuevo toma director.porMes[mes]. */
     metaBaseSocialEquipo: 576,
-    /** Suma de cierres de base social del equipo (director). */
     baseSocialCierreEquipo: 570,
     metaEduAtEquipo: 280000000,
     metaMisionEquipo: 49600000,
@@ -200,6 +302,8 @@ export const PARAMETROS_INICIALES = {
 
 
 let parametrosActuales = clonar(PARAMETROS_INICIALES);
+asegurarPeriodo(parametrosActuales);
+asegurarDirectorPorMes(parametrosActuales);
 
 /** Devuelve el objeto que usarán los cálculos. Recibe nada. Devuelve el objeto vigente. */
 export function obtenerParametros() {
@@ -263,6 +367,8 @@ export function cargarGuardado() {
   const textoGuardado = localStorage.getItem(CLAVE_GUARDADO);
   if (!textoGuardado) {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
+    asegurarPeriodo(parametrosActuales);
+    asegurarDirectorPorMes(parametrosActuales);
     return parametrosActuales;
   }
   let datos;
@@ -270,13 +376,20 @@ export function cargarGuardado() {
     datos = JSON.parse(textoGuardado);
   } catch (error) {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
+    asegurarPeriodo(parametrosActuales);
+    asegurarDirectorPorMes(parametrosActuales);
     return parametrosActuales;
   }
   if (!formaValida(datos)) {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
+    asegurarPeriodo(parametrosActuales);
+    asegurarDirectorPorMes(parametrosActuales);
     return parametrosActuales;
   }
   parametrosActuales = combinar(PARAMETROS_INICIALES, datos);
+  conservarMesesAgregados(parametrosActuales, datos);
+  asegurarPeriodo(parametrosActuales);
+  asegurarDirectorPorMes(parametrosActuales);
   // v19: la ICA por defecto pasa de 0,009660442 a 0,00966 (9,66 por mil exacto).
   if (parametrosActuales.costos?.ica === 0.009660442) parametrosActuales.costos.ica = 0.00966;
   return parametrosActuales;
@@ -295,6 +408,8 @@ export function borrarDatosGuardados() {
 /** Vuelve a los valores iniciales y los deja guardados en el navegador. */
 export function restaurarValoresIniciales() {
   parametrosActuales = clonar(PARAMETROS_INICIALES);
+  asegurarPeriodo(parametrosActuales);
+  asegurarDirectorPorMes(parametrosActuales);
   guardarEnNavegador();
 }
 
@@ -317,6 +432,9 @@ export function importarJson(texto) {
     throw new Error("El archivo no tiene la forma de los parámetros.");
   }
   parametrosActuales = combinar(PARAMETROS_INICIALES, datos);
+  conservarMesesAgregados(parametrosActuales, datos);
+  asegurarPeriodo(parametrosActuales);
+  asegurarDirectorPorMes(parametrosActuales);
   guardarEnNavegador();
 }
 
@@ -340,7 +458,7 @@ function sumaPesos(pesos) {
   return pesos.ventas + pesos.baseSocial + pesos.serfiscal + pesos.innovacion + pesos.satisfaccion;
 }
 
-let mesMetas = "2026-10";
+let mesMetas = mesInicial(parametrosActuales);
 
 /** Copia de los parámetros tal como están guardados. Sirve para marcar lo cambiado sin guardar. */
 let guardadoSnapshot = "";
@@ -430,8 +548,12 @@ function svgCurva(anclas) {
 }
 
 function mesLegible(mes) {
-  const cortos = { "2026-10": "Oct", "2026-11": "Nov", "2026-12": "Dic" };
-  return cortos[mes] || mes;
+  const partes = String(mes || "").split("-");
+  const anio = Number(partes[0]);
+  const numeroMes = Number(partes[1]);
+  const cortos = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+  if (!anio || !numeroMes || numeroMes < 1 || numeroMes > 12) return mes;
+  return `${cortos[numeroMes - 1]} ${anio}`;
 }
 
 function textoPesos(valor) {
@@ -506,7 +628,7 @@ function metaBaseSocialPlaceholder(personaActual, mes) {
 function filaBaseSocialMes(personaActual, indice) {
   const base = personaActual.baseSocialInicial;
   const baseTxt = base === null || base === undefined || base === "" ? "—" : String(base);
-  const celdas = ["2026-10", "2026-11", "2026-12"].map((mes) => {
+  const celdas = mesesDelPeriodo(parametrosActuales).map((mes) => {
     const valor = personaActual.baseSocialMes?.[mes]?.meta;
     const titulo = `Meta base social ${mes} de ${personaActual.nombre}`;
     const placeholder = metaBaseSocialPlaceholder(personaActual, mes);
@@ -524,6 +646,7 @@ const GRUPOS_PARAMETROS = [
   { id: "btl", titulo: "BTL", ayuda: "Umbrales de la tabla de porcentaje liquidador (5.11.5)." },
   { id: "director", titulo: "Director", ayuda: "Datos del director y método para armar el score del equipo." },
   { id: "comerciales", titulo: "Comerciales", ayuda: "Datos por comercial. El documento y el cargo van en la segunda línea de cada nombre." },
+  { id: "escenarios", titulo: "Escenarios", ayuda: "Solo para la pestaña «Comparación de escenarios». No cambia la liquidación oficial, las fichas ni los Excel. Se edita después de desbloquear con la clave; el desbloqueo dura hasta recargar la página." },
   { id: "metas", titulo: "Metas por mes", ayuda: "Congreso de noviembre y diciembre vacío = pendiente. La actividad cultural sale de cartones × valor del cartón. La meta de base social se edita mes a mes; vacío = fórmula Base 30 sep + pasos × incremento." },
 ];
 
@@ -558,7 +681,11 @@ function seccionGrupo(grupo, principal) {
 }
 
 function htmlFormulario() {
+  asegurarPeriodo(parametrosActuales);
+  asegurarDirectorPorMes(parametrosActuales);
   const p = parametrosActuales;
+  const meses = mesesDelPeriodo(p);
+  if (!meses.includes(mesMetas)) mesMetas = meses[0];
   const d = p.director;
   const suma = sumaPesos(p.pesos);
   const sumaOk = suma === 100;
@@ -580,6 +707,13 @@ function htmlFormulario() {
       campo("pesos.satisfaccion", p.pesos.satisfaccion, { titulo: "Satisfacción", unidad: "puntos", ayuda: "Peso de satisfacción" }),
       `<div class="campo-param campo-param--calculo"><span class="campo-param__etiqueta">Suma de pesos</span><span class="caja-campo"><input class="calculado campo-calculado" readonly id="suma-pesos" value="${suma}"></span><span id="marca-suma" class="badge ${sumaOk ? "badge--exito" : "badge--peligro"}">${sumaOk ? "= 100" : "≠ 100"}</span></div>`
     ), "Cada peso es el máximo de puntos de ese indicador.")
+      + tarjetaParam("Período", ["periodo", "transicion"], `
+        ${camposParam(
+          `<label class="campo-param"><span class="campo-param__etiqueta">Meses del período</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="periodo.meses" data-tipo="lista-meses" value="${escaparHtml(meses.join(", "))}" aria-label="Meses del período"></span><small class="ayuda-campo">Separados por coma, formato AAAA-MM</small></label>`,
+          `<label class="campo-param"><span class="campo-param__etiqueta">Transición desde</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="periodo.transicionDesde" data-tipo="texto" value="${escaparHtml(p.periodo.transicionDesde || "")}" aria-label="Transición desde"></span></label>`,
+          `<label class="campo-param"><span class="campo-param__etiqueta">Transición hasta</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="periodo.transicionHasta" data-tipo="texto" value="${escaparHtml(p.periodo.transicionHasta || "")}" aria-label="Transición hasta"></span></label>`
+        )}
+        <p><button type="button" class="boton" id="btn-agregar-mes">Agregar mes</button></p>`, "Los meses del select principal salen de este bloque.")
       + tarjetaParam("Satisfacción y SERFISCAL", ["serfiscal.meta", "satisfaccionEsperada"], camposParam(
         campo("serfiscal.meta", p.serfiscal.meta, { titulo: "Meta SERFISCAL", unidad: "porcentaje-directo", ayuda: "Porcentaje esperado. 100 es la meta actual" }),
         campo("satisfaccionEsperada", p.satisfaccionEsperada, { titulo: "Satisfacción esperada", unidad: "porcentaje-directo", ayuda: "Resultado mínimo esperado" })
@@ -649,13 +783,12 @@ function htmlFormulario() {
           <table class="tabla tabla-metas">
             <thead><tr><th>Comercial</th><th>Meta octubre</th><th>Producción manual octubre</th><th>Meta noviembre</th><th>Manual noviembre</th><th>Meta diciembre</th><th>Manual diciembre</th></tr></thead>
             <tbody>${p.comerciales.map((personaActual, indice) => `<tr><th>${escaparHtml(personaActual.nombre)}</th>
-              ${["2026-10", "2026-11", "2026-12"].map((mes) => `<td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.meta`, personaActual.anteriorMes?.[mes]?.meta, `Meta ${mes} de ${personaActual.nombre}`)}</td><td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.produccionManual`, personaActual.anteriorMes?.[mes]?.produccionManual, `Producción manual ${mes} de ${personaActual.nombre}`)}</td>`).join("")}
+              ${meses.map((mes) => `<td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.meta`, personaActual.anteriorMes?.[mes]?.meta, `Meta ${mes} de ${personaActual.nombre}`)}</td><td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.produccionManual`, personaActual.anteriorMes?.[mes]?.produccionManual, `Producción manual ${mes} de ${personaActual.nombre}`)}</td>`).join("")}
             </tr>`).join("")}</tbody>
           </table>
         </div>`, "La meta mensual es por comercial. Si escribes una producción manual, reemplaza la del archivo."),
     director: tarjetaParam("Director comercial", [
-      "director.basico", "director.oportunidad", "director.metodo", "director.regla100",
-      "director.metaBaseSocialEquipo", "director.baseSocialCierreEquipo", "director.metaEduAtEquipo", "director.metaMisionEquipo",
+      "director.basico", "director.oportunidad", "director.metodo", "director.regla100", "director.regla100BaseSocial",
       "director.ajusteValor", "director.ajusteMes", "director.ajusteNota",
       "director.tasaAnterior", "director.tasaBtlAnterior", "director.tramosAnterior",
     ], camposParam(
@@ -672,11 +805,17 @@ function htmlFormulario() {
           <option value="false" ${d.regla100 ? "" : "selected"}>No</option>
           <option value="true" ${d.regla100 ? "selected" : ""}>Sí</option>
         </select></span></label>`,
-      campo("director.baseSocialCierreEquipo", d.baseSocialCierreEquipo, { titulo: "Suma de cierres del equipo", ayuda: "Base computable = suma de cierres de base social del equipo (personas)" }),
-      campo("director.metaBaseSocialEquipo", d.metaBaseSocialEquipo, { titulo: "Meta base social del director", ayuda: "Meta fija del director (p. ej. 576). No usa la suma de metas de los comerciales" }),
-      campo("director.metaEduAtEquipo", d.metaEduAtEquipo, { titulo: "Meta Edu/AT del equipo", unidad: "pesos", ayuda: "Meta de Educación y asistencia técnica del director comercial" }),
-      campo("director.metaMisionEquipo", d.metaMisionEquipo, { titulo: "Meta Misión (referencia)", unidad: "pesos", ayuda: "Solo referencia. El cálculo usa la suma de las metas de misión de los comerciales" }),
-      `<p class="ayuda-campo">Meta de misión del director = suma de las metas de misión de cada comercial del mes (no este campo fijo).</p>`,
+      `<label class="campo-param"><span class="campo-param__etiqueta">Regla del 100 % en base social</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="director.regla100BaseSocial">
+          <option value="true" ${d.regla100BaseSocial ? "selected" : ""}>Sí</option>
+          <option value="false" ${d.regla100BaseSocial ? "" : "selected"}>No</option>
+        </select></span><small class="ayuda-campo">PENDIENTE con la jefa</small></label>`,
+      ...meses.flatMap((mes) => [
+        campo(`director.porMes.${mes}.cierreBaseSocial`, d.porMes?.[mes]?.cierreBaseSocial, { titulo: `Cierre base social ${mes}`, ayuda: "Vacío = Pendiente" }),
+        campo(`director.porMes.${mes}.metaBaseSocial`, d.porMes?.[mes]?.metaBaseSocial, { titulo: `Meta base social ${mes}`, ayuda: "Vacío = Pendiente" }),
+        campo(`director.porMes.${mes}.metaEduAt`, d.porMes?.[mes]?.metaEduAt, { titulo: `Meta Edu/AT ${mes}`, unidad: "pesos", ayuda: "Vacío = Pendiente" }),
+        campo(`director.porMes.${mes}.metaMisionReferencia`, d.porMes?.[mes]?.metaMisionReferencia, { titulo: `Meta Misión referencia ${mes}`, unidad: "pesos", ayuda: "Vacío = Pendiente" }),
+      ]),
+      `<p class="ayuda-campo">Meta de misión del director = suma de las metas de misión de cada comercial del mes; la referencia mensual solo se muestra.</p>`,
       campo("director.ajusteValor", d.ajusteValor, { titulo: "Ajuste / reliquidación $", unidad: "pesos", ayuda: "Suma o resta a lo que se paga este mes (no cambia score ni factor)" }),
       `<label class="campo-param"><span class="campo-param__etiqueta">Mes que corrige el ajuste</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="director.ajusteMes" data-tipo="texto" value="${escaparHtml(d.ajusteMes || "")}" aria-label="Mes que corrige el ajuste" placeholder="2026-10"></span><small class="ayuda-campo">Ej. 2026-10</small></label>`,
       `<label class="campo-param"><span class="campo-param__etiqueta">Nota del ajuste</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="director.ajusteNota" data-tipo="texto" value="${escaparHtml(d.ajusteNota || "")}" aria-label="Nota del ajuste"></span><small class="ayuda-campo">Motivo del ajuste</small></label>`,
@@ -696,7 +835,7 @@ function htmlFormulario() {
     metas: tarjetaParam("Metas por mes", ["baseSocial.incrementoPorMes", "baseSocial.mesOrigen"], `
         <p>La actividad cultural del mes ${escaparHtml(p.cultural.mes)} es cartones × valor del cartón. Congreso de noviembre y diciembre vacío = pendiente.</p>
         <div class="segmentos" role="tablist" aria-label="Mes de las metas">
-          ${["2026-10", "2026-11", "2026-12"].map((mes) => `<button type="button" data-mes-vista="${mes}" class="${mes === mesMetas ? "activa" : ""}">${mesLegible(mes)}</button>`).join("")}
+          ${meses.map((mes) => `<button type="button" data-mes-vista="${mes}" class="${mes === mesMetas ? "activa" : ""}">${mesLegible(mes)}</button>`).join("")}
         </div>
         <div class="tabla-scroll">
           <table class="tabla tabla-metas">
@@ -712,11 +851,12 @@ function htmlFormulario() {
         <p>Vacío en un mes = se usa la fórmula: Base 30 sep + pasos × incremento. Si escribes un número, reemplaza la fórmula en ese mes.</p>
         <div class="tabla-scroll">
           <table class="tabla tabla-metas">
-            <thead><tr><th>Comercial</th><th>Base 30 sep</th><th>Meta octubre</th><th>Meta noviembre</th><th>Meta diciembre</th></tr></thead>
+            <thead><tr><th>Comercial</th><th>Base 30 sep</th>${meses.map((mes) => `<th>Meta ${escaparHtml(mesLegible(mes))}</th>`).join("")}</tr></thead>
             <tbody>${p.comerciales.map(filaBaseSocialMes).join("")}</tbody>
           </table>
         </div>`, "Edición mes a mes de la meta de base social de cada comercial."),
   };
+  principales.escenarios = htmlEscenarios(p);
   return `
     <div class="barra-param">
       <h2 class="titulo-pagina">Parámetros y metas</h2>
@@ -741,6 +881,26 @@ function htmlFormulario() {
     </div>
     <p class="leyenda-param"><span class="muestra-color muestra-editable"></span> Lo amarillo se edita · <span class="muestra-color muestra-calculado"></span> lo gris se calcula · vacío = pendiente · <span class="muestra-color muestra-cambiado"></span> cambiado y sin guardar</p>
     ${GRUPOS_PARAMETROS.map((grupo) => seccionGrupo(grupos[grupo.id], principales[grupo.id])).join("")}`;
+}
+
+/** Grupo protegido: el factor del escenario de Misión solo se ve y edita con la pestaña desbloqueada. */
+function htmlEscenarios(p) {
+  const mision = p.escenarios?.misionInternacional || {};
+  if (!estaDesbloqueado()) {
+    const texto = candadoConfigurado()
+      ? "Este grupo está protegido. Desbloquéalo con la clave en «Comparación de escenarios»; el desbloqueo dura hasta recargar la página."
+      : "El candado de escenarios no está configurado. Genera la clave con node herramientas/clave_escenarios.mjs y vuelve a empaquetar.";
+    return tarjetaParam("Escenarios de comparación", null, `
+      <div class="candado-param">
+        <span class="candado-param__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+        <p>${escaparHtml(texto)}</p>
+        <button type="button" class="boton" data-ir-panel="escenarios">Ir a Comparación de escenarios</button>
+      </div>`);
+  }
+  return tarjetaParam("Escenario: Misión internacional al % de lo producido", ["escenarios.misionInternacional"], camposParam(
+    campo("escenarios.misionInternacional.factor", mision.factor, { titulo: "Misión que cuenta en la política nueva", unidad: "porcentaje", ayuda: "Porcentaje de lo producido en Misión por cada comercial que entra a ventas de la política nueva en el escenario (p. ej. 10 %)" }),
+    `<div class="campo-param campo-param--calculo"><span class="campo-param__etiqueta">Aplica a</span><span class="caja-campo"><input class="calculado campo-calculado" readonly value="${mision.aplicaA === "politicaNueva" ? "Solo política nueva" : escaparHtml(mision.aplicaA || "")}" aria-label="Aplica a"></span><small class="ayuda-campo">El esquema anterior (unidades × valor por misión) no cambia</small></div>`
+  ), "La liquidación oficial sigue con Misión al 100 % de lo producido. Este valor solo se usa en la comparación.");
 }
 
 /** Escribe un valor en el objeto siguiendo una ruta como "pesos.ventas". Crea objetos intermedios si faltan. */
@@ -867,9 +1027,16 @@ export function iniciarFormularioParametros(contenedor) {
     }
     const campo = evento.target;
     if (!campo.dataset || !campo.dataset.ruta) return;
-    if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100") return;
+    if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100" || campo.dataset.ruta === "director.regla100BaseSocial") return;
     if (campo.type === "checkbox") asignarRuta(campo.dataset.ruta, campo.checked);
     else if (campo.dataset.tipo === "texto") asignarRuta(campo.dataset.ruta, campo.value);
+    else if (campo.dataset.tipo === "lista-meses") {
+      const lista = String(campo.value || "").split(",").map(normalizarMes).filter(Boolean);
+      asignarRuta(campo.dataset.ruta, lista);
+      asegurarPeriodo(parametrosActuales);
+      asegurarDirectorPorMes(parametrosActuales);
+      if (!parametrosActuales.periodo.meses.includes(mesMetas)) mesMetas = mesInicial(parametrosActuales);
+    }
     else if (campo.dataset.escala) {
       const numero = numeroFlexible(campo.value);
       asignarRuta(campo.dataset.ruta, numero === null ? null : numero / Number(campo.dataset.escala));
@@ -896,6 +1063,11 @@ export function iniciarFormularioParametros(contenedor) {
       avisarCambiosSinGuardar();
       document.dispatchEvent(new Event("liquidacion-actualizada"));
     }
+    if (campo.dataset.ruta === "director.regla100BaseSocial") {
+      asignarRuta("director.regla100BaseSocial", campo.value === "true");
+      avisarCambiosSinGuardar();
+      document.dispatchEvent(new Event("liquidacion-actualizada"));
+    }
     if (campo.id === "archivo-json" && campo.files[0]) {
       const lector = new FileReader();
       lector.onload = () => {
@@ -915,6 +1087,11 @@ export function iniciarFormularioParametros(contenedor) {
   });
 
   contenedor.addEventListener("click", (evento) => {
+    const irPanel = evento.target.closest("[data-ir-panel]");
+    if (irPanel) {
+      document.dispatchEvent(new CustomEvent("mostrar-panel", { detail: irPanel.dataset.irPanel }));
+      return;
+    }
     const id = evento.target.id;
     const pestana = evento.target.closest("[data-grupo-tab]");
     if (pestana) {
@@ -929,6 +1106,25 @@ export function iniciarFormularioParametros(contenedor) {
     if (evento.target.dataset.mesVista) {
       mesMetas = evento.target.dataset.mesVista;
       pintar("");
+    }
+    if (id === "btn-agregar-mes") {
+      const meses = mesesDelPeriodo(parametrosActuales);
+      const ultimo = meses[meses.length - 1];
+      const [anioBase, mesBase] = ultimo.split("-").map(Number);
+      let anio = anioBase;
+      let numeroMes = mesBase + 1;
+      if (numeroMes > 12) {
+        numeroMes = 1;
+        anio += 1;
+      }
+      const nuevo = `${anio}-${String(numeroMes).padStart(2, "0")}`;
+      asignarRuta("periodo.meses", [...meses, nuevo]);
+      asegurarPeriodo(parametrosActuales);
+      asegurarDirectorPorMes(parametrosActuales);
+      mesMetas = nuevo;
+      pintar(`Mes agregado al período: ${nuevo}. Sin guardar.`);
+      avisarCambiosSinGuardar();
+      document.dispatchEvent(new Event("liquidacion-actualizada"));
     }
     if (id === "btn-guardar") {
       guardarEnNavegador();
@@ -970,6 +1166,11 @@ export function iniciarFormularioParametros(contenedor) {
   document.addEventListener("equipo-cargado", (evento) => {
     pintar(evento.detail || "");
     avisarCambiosSinGuardar();
+  });
+  // El grupo Escenarios se vuelve a pintar al desbloquear o bloquear (solo en memoria).
+  document.addEventListener("escenarios-candado", () => pintar(""));
+  document.addEventListener("parametros-grupo", (evento) => {
+    if (GRUPOS_PARAMETROS.some((grupo) => grupo.id === evento.detail)) activarGrupo(evento.detail);
   });
   document.addEventListener("metas-anteriores-cargadas", () => {
     pintar("Metas de la política anterior leídas del archivo. Sin guardar.");

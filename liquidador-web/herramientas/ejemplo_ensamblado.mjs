@@ -1,8 +1,8 @@
-// Prueba: genera el libro de OTRO comercial desde la misma plantilla (forma de Hernando)
+// Prueba: genera el libro de OTRO comercial desde la misma plantilla (forma de Nombre14)
 import fs from "fs"; import JSZip from "jszip";
 import * as M from "/workspace/entregables/excel_individual/motor_excel_individual.js";
-const OBJ = process.argv[2]; const conBTL = OBJ === "Hernando";
-const LISTA = ["Carolina","Consuelo","Hernando","Leidy","Lynette","Oriette","Tatiana"]; // orden alfabético del equipo
+const OBJ = process.argv[2]; const conBTL = OBJ === "Nombre14";
+const LISTA = ["Nombre12","Nombre13","Nombre14","Nombre35","Nombre19","Nombre20","Nombre21"]; // orden alfabético del equipo
 const otros = LISTA.filter(n => n !== OBJ); const p = LISTA.indexOf(OBJ) + 1; // posición del comercial en las listas
 const FICHAS = ["COMA","COMB","COMC","COMD","COME","COMF"];
 const POS_PLANTILLA = { COMA:1, COMB:2, COMSEL:3, COMC:4, COMD:5, COME:6, COMF:7 }; // forma de la plantilla
@@ -50,7 +50,7 @@ for (const inicio of filasLista) {
   }
 }
 // fichas → nombres cortos
-const fichas = { COMSEL: OBJ, COMDIR: "Diana" }; otros.forEach((n, i) => fichas[FICHAS[i]] = n);
+const fichas = { COMSEL: OBJ, COMDIR: "Nombre40" }; otros.forEach((n, i) => fichas[FICHAS[i]] = n);
 M.reemplazarFichas(lib, fichas);
 // (d) bloque BTL de la política anterior solo si el comercial tiene BTL
 if (!conBTL) {

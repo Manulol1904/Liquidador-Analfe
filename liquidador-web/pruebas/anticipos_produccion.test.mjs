@@ -21,7 +21,7 @@ function fila(extra = {}) {
   return {
     elegida: true,
     hoja: "Facturacion",
-    asesor: "Hernando Rozo",
+    asesor: "Nombre14 Nombre44",
     fecha,
     base: 1000,
     cuenta: "41600511",
@@ -30,7 +30,7 @@ function fila(extra = {}) {
   };
 }
 
-const comercial = { nombre: "Hernando Rozo", nombreFacturacion: "Hernando Rozo" };
+const comercial = { nombre: "Nombre14 Nombre44", nombreFacturacion: "Nombre14 Nombre44" };
 const filas = [
   fila({ factura: "A", base: 100, cuenta: "41600511" }),
   fila({ factura: "B", base: 40, cuenta: "27209001" }),

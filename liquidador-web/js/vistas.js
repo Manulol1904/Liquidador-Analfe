@@ -11,6 +11,7 @@ import { exportarJson, importarJson, obtenerParametros } from "./parametros.js";
 import { exportarResultado } from "./exportar.js";
 import { descargarExcelComercial, descargarTodosZip, elegirPlantilla } from "./exportarIndividual.js?v=20261123d";
 import { descargarExcelDirector } from "./exportarDirector.js";
+import { pintarEscenarios } from "./vista_escenarios.js";
 import { avisarCambiosSinGuardar, avisoBreve, escaparHtml, formatoMiles, nombreEsquema, nombreVisible, numeroPesos, plural, porcentaje as porcentajeTexto } from "./utilidades.js";
 
 const condicionesEvento = new Map();
@@ -112,8 +113,8 @@ const NOMBRE_METODO = {
 };
 
 function mesActual() {
-  const transicion = obtenerParametros().transicion || {};
-  return document.querySelector("#mes-carga")?.value || transicion.inicio || transicion.desde || "";
+  const parametros = obtenerParametros();
+  return document.querySelector("#mes-carga")?.value || parametros.periodo?.meses?.[0] || parametros.transicion?.inicio || parametros.transicion?.desde || "";
 }
 
 function mesTitulo(valor) {
@@ -229,7 +230,8 @@ export function liquidacionVista() {
   return armar();
 }
 
-function armar() {
+/** Lo que recibe el motor para el mes visible (mismos archivos para la liquidación oficial y los escenarios). */
+function entradasMes() {
   const hoja = obtenerBtlEventos();
   const eventos = obtenerEventos().map((evento, indice) => {
     const clave = textoClave(evento.evento);
@@ -243,7 +245,11 @@ function armar() {
       condiciones: guardadas || { ...condicionesVacias(), ...(deHoja?.condiciones || {}) },
     };
   });
-  return liquidarMes(obtenerFacturacion(), eventos, obtenerParametros(), mesActual(), obtenerFacturaAEvento(), obtenerProduccionDetalle());
+  return { filas: obtenerFacturacion(), eventos, mes: mesActual(), facturaAEvento: obtenerFacturaAEvento(), filasProduccionDetalle: obtenerProduccionDetalle() };
+}
+
+function armar(entradas = entradasMes()) {
+  return liquidarMes(entradas.filas, entradas.eventos, obtenerParametros(), entradas.mes, entradas.facturaAEvento, entradas.filasProduccionDetalle);
 }
 
 function barraScore(score) {
@@ -362,8 +368,30 @@ function cifrasPersona(comercial) {
   return { imr, maximo };
 }
 
-function chip(etiqueta, valor) {
-  return `<div class="chip"><span>${escaparHtml(etiqueta)}</span><strong>${valor}</strong></div>`;
+/**
+ * v24 · Perfil de compensación: fichas con básico, oportunidad, IMR y tope.
+ * Solo presenta cifras que ya existen: IMR y máximo salen de cifrasPersona (básico + oportunidad,
+ * básico + topeIndicador × oportunidad); la variable al tope es máximo − básico. Sin fórmulas nuevas.
+ */
+function perfilCompensacion({ basico, oportunidad, imr, maximo, esquema, conTransicion, imprimir = false }) {
+  const tope = porcentaje(obtenerParametros().topeIndicador, 0);
+  const cien = porcentaje(1, 0);
+  const variableTope = maximo === null || maximo === undefined || basico === null || basico === undefined ? null : maximo - basico;
+  const esquemaTexto = !esquema || esquema === "pendiente" ? "Pendiente" : nombreEsquema(esquema);
+  const fichas = [
+    { etiqueta: "Salario básico", valor: moneda(basico), ayuda: "Fijo mensual" },
+    { etiqueta: `Variable al ${cien}`, valor: moneda(oportunidad), ayuda: "Oportunidad" },
+    { etiqueta: "IMR", valor: moneda(imr), ayuda: "= básico + oportunidad", clase: "perfil-comp__ficha--imr" },
+    { etiqueta: `Variable al ${tope}`, valor: moneda(variableTope), ayuda: `= oportunidad × ${tope}` },
+    { etiqueta: "Ingreso máximo", valor: moneda(maximo), ayuda: `= básico + variable al ${tope}`, clase: "perfil-comp__ficha--tope" },
+    { etiqueta: "Esquema que se paga", valor: escaparHtml(esquemaTexto), ayudaHtml: conTransicion === undefined ? "" : `Básico + pago: <span class="sin-corte">${escaparHtml(moneda(conTransicion))}</span>`, clase: `perfil-comp__ficha--esquema perfil-comp__ficha--${escaparHtml(esquema || "pendiente")}` },
+  ];
+  return `<div class="perfil-comp__fichas${imprimir ? " perfil-comp__fichas--imp" : ""}">${fichas.map((ficha) => `
+    <div class="perfil-comp__ficha${ficha.clase ? ` ${ficha.clase}` : ""}">
+      <span class="perfil-comp__etiqueta">${escaparHtml(ficha.etiqueta)}</span>
+      <strong class="perfil-comp__valor">${ficha.valor}</strong>
+      ${ficha.ayuda || ficha.ayudaHtml ? `<span class="perfil-comp__ayuda">${ficha.ayudaHtml || escaparHtml(ficha.ayuda)}</span>` : ""}
+    </div>`).join("")}</div>`;
 }
 
 /** v21: las fórmulas no se muestran de entrada; van en un desplegable «Ver fórmula», cerrado por defecto (abierto solo al imprimir). */
@@ -884,12 +912,7 @@ function fichaImpresion(resultado) {
           <span>Liquidación de comisiones · ${escaparHtml(mesTitulo(mesActual()))}</span>
         </div>
       </header>
-      <div class="datos-imp">
-        ${chip("Salario", moneda(comercial.basico))}
-        ${chip("IMR", moneda(imr))}
-        ${chip(`Máximo ${porcentaje(obtenerParametros().topeIndicador)}`, moneda(maximo))}
-        ${chip("Básico + transición", moneda(conTransicion))}
-      </div>
+      ${perfilCompensacion({ basico: comercial.basico, oportunidad: comercial.oportunidad, imr, maximo, esquema: resultado.transicion.esquema, conTransicion, imprimir: true })}
       ${tarjetasPagoImpresion(resultado)}
       <p class="imp-nota">Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
       ${bloque("5.8 Resultado", `${tabla58(resultado, false)}${curvaImpresion(resultado)}`, "bloque-imp--58")}
@@ -980,7 +1003,7 @@ function encabezadoPagosDirector(liquidacion) {
   const nMisionDir = Number(anterior.mision?.unidades ?? anterior.mision?.facturas) || 0;
   const lineasAnterior = [
     ["Base Facturación (Edu/AT + Jornada)", `<span class="dinero">${moneda(anterior.baseFacturacion ?? anterior.base)}</span>`],
-    ...(nMisionDir ? [["Misión (N × $1.000.000)", `<span class="dinero">${nMisionDir} × ${moneda(anterior.mision?.valorPorFactura)} = ${moneda(anterior.mision?.valor)}</span>`]] : []),
+    ...(nMisionDir ? [[`Misión (N × ${moneda(anterior.mision?.valorPorFactura)})`, `<span class="dinero">${nMisionDir} × ${moneda(anterior.mision?.valorPorFactura)} = ${moneda(anterior.mision?.valor)}</span>`]] : []),
     ["Base comisión", `<span class="dinero">${moneda(anterior.base)}</span>`],
     ["Tasa", `<span class="dinero">${porcentaje(anterior.tasa)}</span>`],
   ];
@@ -1258,7 +1281,7 @@ function pintarDirector(liquidacion) {
     <header class="cabecera-panel">
       <div>
         <h2 class="titulo-pagina">Director comercial · ${escaparHtml(mesTitulo(mesActual()))}</h2>
-        <p class="nota-cabecera">Política anterior ${moneda(director.anterior?.comision)} sobre ${moneda(director.anterior?.base)}, tasa ${porcentaje(director.anterior?.tasa)}. BTL anterior, aparte: ${moneda(director.btlAnterior)}.</p>
+        <p class="nota-cabecera">Política anterior ${moneda(director.anterior?.comision)} sobre ${moneda(director.anterior?.base)}, tasa ${porcentaje(director.anterior?.tasa)}. BTL anterior, aparte: ${moneda(director.btlAnterior)}. Método del score: ${escaparHtml(NOMBRE_METODO[metodo] || metodo)}.</p>
         ${director.faltantes.length ? `<p class="nota-cabecera">Falta: ${escaparHtml(nombreVisible(director.faltantes.join(", ")))}.</p>` : ""}
       </div>
       <div class="cabecera-panel__derecha">
@@ -1266,13 +1289,18 @@ function pintarDirector(liquidacion) {
           <button type="button" class="boton" id="descargar-excel-director">Descargar Excel del director</button>
         </div>
         <p class="ayuda-equipo">Simulación. No es un pago oficial. La clave del simulador se pide en «Exportar» y no se guarda.</p>
-        <div class="chips">
-          ${chip("Oportunidad (base del pago)", moneda(parametros.director.oportunidad))}
-          ${chip("IMR", moneda(imr))}
-          ${chip("Método usado", escaparHtml(NOMBRE_METODO[metodo] || metodo))}
-        </div>
       </div>
     </header>
+    <section class="perfil-comp perfil-comp--director" aria-label="Perfil de compensación del director">
+      ${perfilCompensacion({
+        basico: parametros.director.basico,
+        oportunidad: parametros.director.oportunidad,
+        imr,
+        maximo: cifrasPersona(parametros.director).maximo,
+        esquema: director.transicion?.esquema,
+        conTransicion: parametros.director.basico === null || director.transicion?.pagada === null || director.transicion?.pagada === undefined ? null : parametros.director.basico + director.transicion.pagada,
+      })}
+    </section>
     ${encabezadoPagosDirector(liquidacion)}
     <div class="resumen-ficha">
       ${tarjetaScoreDirector}
@@ -1353,7 +1381,7 @@ function bloqueAnteriorDirector(director) {
   const nMision = Number(anterior.mision?.unidades ?? anterior.mision?.facturas) || 0;
   const valorMision = Number(anterior.mision?.valor) || 0;
   const notaMision = nMision
-    ? `<li><span>Misión (CANCELADA × $1.000.000)</span><span class="dinero">${nMision} × ${moneda(anterior.mision?.valorPorFactura)} = ${moneda(valorMision)}</span></li>`
+    ? `<li><span>Misión (CANCELADA × ${moneda(anterior.mision?.valorPorFactura)})</span><span class="dinero">${nMision} × ${moneda(anterior.mision?.valorPorFactura)} = ${moneda(valorMision)}</span></li>`
     : "";
   return `
     <p>Fuente: Facturación (${anterior.facturas || 0} facturas; Edu/AT + Jornada)${nMision ? ` + Misión (${nMision})` : ""} ${marcaHoja4(anterior.baseFacturacion ?? anterior.base, control?.total)}</p>
@@ -1375,12 +1403,12 @@ function bloqueAnteriorDirector(director) {
 function pintarBtl(liquidacion) {
   const panel = document.querySelector("#panel-btl");
   if (!obtenerEventos().length) {
-    panel.innerHTML = estadoVacio("BTL", "Carga el informe de producción para calcular la bonificación.", true);
+    panel.innerHTML = estadoVacio("BTL", "Carga el informe de producción para calcular la bonificación.", true, "BTL · núm. 5.11.5");
     conectarVacios(panel);
     return;
   }
   if (!liquidacion.btl.length) {
-    panel.innerHTML = estadoVacio("No hay eventos BTL este mes", "No hay eventos BTL este mes.", false);
+    panel.innerHTML = estadoVacio("No hay eventos BTL este mes", "Cuando cargues el Excel de un evento BTL en «Cargar datos», aquí verás su bonificación.", false, "BTL · núm. 5.11.5");
     return;
   }
   const pagoDe = (estado, motivo, pago) => {
@@ -1458,7 +1486,7 @@ function pintarBtl(liquidacion) {
   });
 }
 
-function estadoVacio(titulo, texto, conBoton) {
+function estadoVacio(titulo, texto, conBoton, cabecera = "") {
   const facturas = obtenerFacturacion().length > 0;
   const eventos = obtenerEventosProduccion().length > 0;
   const btl = obtenerEventosBtlImportados().length > 0 || obtenerBtlEventos().size > 0;
@@ -1466,8 +1494,9 @@ function estadoVacio(titulo, texto, conBoton) {
     ? `<span class="badge badge--exito">✓ cargada</span>`
     : `<span class="badge badge--peligro">falta</span>`;
   return `
+    ${cabecera ? `<header class="cabecera-panel"><h2 class="titulo-pagina">${escaparHtml(cabecera)}</h2></header>` : ""}
     <article class="tarjeta estado-vacio">
-      <div class="estado-vacio__icono" aria-hidden="true">▣</div>
+      <div class="estado-vacio__icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 14h4"/></svg></div>
       <h2>${escaparHtml(titulo)}</h2>
       <p>${escaparHtml(texto)}</p>
       ${conBoton ? `<button type="button" class="boton boton--primario" data-ir="cargar">Ir a Cargar datos</button>` : ""}
@@ -1987,7 +2016,8 @@ function listaTransicionPantalla(resultado) {
 
 function bloqueAjuste(resultado) {
   const mes = resultado.comercial.ajusteMes || "";
-  const opts = ["", "2026-10", "2026-11", "2026-12"]
+  const meses = obtenerParametros().periodo?.meses || [];
+  const opts = ["", ...meses]
     .map((m) => `<option value="${escaparHtml(m)}" ${mes === m ? "selected" : ""}>${m ? escaparHtml(mesTitulo(m)) : "— Mes que corrige —"}</option>`)
     .join("");
   return `
@@ -2414,8 +2444,8 @@ function seccionFacturas(resultado) {
       <label>Estado
         <select class="entrada" data-filtro="estado">
           <option value="">Todos</option>
-          <option value="cancelada">Cancelada</option>
-          <option value="no-cancelada">No cancelada</option>
+          <option value="ok">Cancelada</option>
+          <option value="no">No cancelada</option>
           <option value="sin-fecha">Sin fecha</option>
         </select>
       </label>
@@ -2487,8 +2517,8 @@ function aplicarFiltrosFacturas(seccionEl) {
   filas.forEach((fila) => {
     const coincide = (!texto || fila.dataset.busqueda.includes(texto))
       && (!uso || fila.dataset.uso === uso)
-      && (estado !== "cancelada" || fila.dataset.cancelada === "1")
-      && (estado !== "no-cancelada" || fila.dataset.cancelada === "0")
+      && (estado !== "ok" || fila.dataset.cancelada === "1")
+      && (estado !== "no" || fila.dataset.cancelada === "0")
       && (estado !== "sin-fecha" || fila.dataset.sinfecha === "1");
     fila.hidden = !coincide;
     if (coincide) visibles += 1;
@@ -2586,9 +2616,9 @@ function pintarEquipo(liquidacion) {
     const sinFecha = (item.avisos || []).filter((aviso) => aviso.includes("no tiene fecha"));
     const esquema = item.transicion.esquema;
     const marca = esquema === "nueva"
-      ? `<span class="badge badge--paga">Nueva</span>`
+      ? `<span class="badge badge--paga badge--esquema-nueva">Nueva</span>`
       : esquema === "anterior"
-        ? `<span class="badge badge--neutro">Anterior</span>`
+        ? `<span class="badge badge--neutro badge--esquema-anterior">Anterior</span>`
         : `<span class="badge badge--peligro">Falta un dato</span>`;
     const avisos = sinFecha.length
       ? `<details><summary><span class="badge badge--aviso">${escaparHtml(plural(sinFecha.length, "sin fecha", "sin fecha"))}</span></summary>${listaAvisos(sinFecha)}</details>`
@@ -2695,12 +2725,9 @@ function pintarDetalle(liquidacion) {
   const activo = liquidacion.resultados.find((item) => item.nombre === comercialVisible) || liquidacion.resultados[0];
   const opciones = nombres.map((nombre) => `<option value="${escaparHtml(nombre)}" ${nombre === comercialVisible ? "selected" : ""}>${escaparHtml(nombre)}</option>`).join("");
   const { imr, maximo } = cifrasPersona(activo.comercial);
-  const linea = [
-    encabezadoDe(activo.comercial).cargo || "Comercial",
-    `Salario ${moneda(activo.comercial.basico)}`,
-    `IMR ${moneda(imr)}`,
-    `Máximo ${porcentaje(obtenerParametros().topeIndicador)} ${moneda(maximo)}`,
-  ].join(" · ");
+  const subtitulo = [encabezadoDe(activo.comercial).cargo || "Comercial", mesTitulo(mesActual())].filter(Boolean).join(" · ");
+  const basicoActivo = activo.comercial.basico;
+  const conTransicionActivo = basicoActivo === null || activo.transicion.pagada === null ? null : basicoActivo + activo.transicion.pagada;
   panel.innerHTML = `
     <div class="ficha-barra no-imprimir">
       <div class="ficha-barra__selector">
@@ -2708,10 +2735,7 @@ function pintarDetalle(liquidacion) {
         <select class="entrada campo-editable" id="elige-comercial" aria-label="Comercial">${opciones}</select>
         <button type="button" class="boton-icono" id="ficha-siguiente" aria-label="Comercial siguiente">▶</button>
       </div>
-      <div class="ficha-barra__titulo">
-        <h2>${escaparHtml(activo.nombre)}</h2>
-        <p>${escaparHtml(linea)}</p>
-      </div>
+      <div class="ficha-barra__espacio"></div>
       <div class="ficha-barra__acciones">
         <button type="button" class="boton boton--primario" id="imprimir-ficha">Imprimir ficha</button>
         <button type="button" class="boton" id="descargar-excel-ficha">Descargar Excel de ${escaparHtml(activo.nombre)}</button>
@@ -2724,6 +2748,13 @@ function pintarDetalle(liquidacion) {
         </details>
       </div>
     </div>
+    <section class="perfil-comp no-imprimir" aria-label="Perfil de compensación">
+      <div class="perfil-comp__quien">
+        <h2 class="perfil-comp__nombre">${escaparHtml(activo.nombre)}</h2>
+        <p class="perfil-comp__cargo">${escaparHtml(subtitulo)}</p>
+      </div>
+      ${perfilCompensacion({ basico: basicoActivo, oportunidad: activo.comercial.oportunidad, imr, maximo, esquema: activo.transicion.esquema, conTransicion: conTransicionActivo })}
+    </section>
     ${liquidacion.resultados.map((item) => htmlFicha(item, item.nombre === comercialVisible)).join("")}`;
   panel.querySelector("#elige-comercial").addEventListener("change", (evento) => {
     comercialVisible = evento.target.value;
@@ -2836,7 +2867,7 @@ export function pintarVistas() {
     if (nodo) nodo.focus({ preventScroll: true });
   };
   if (obtenerFacturacion().length === 0) {
-    ["panel-equipo", "panel-detalle", "panel-director", "panel-btl", "panel-exportar"].forEach((id) => {
+    ["panel-equipo", "panel-detalle", "panel-director", "panel-btl", "panel-exportar", "panel-escenarios"].forEach((id) => {
       const panel = document.getElementById(id);
       if (!panel) return;
       if (id === "panel-exportar") {
@@ -2849,12 +2880,14 @@ export function pintarVistas() {
     restaurar();
     return;
   }
-  const liquidacion = armar();
+  const entradas = entradasMes();
+  const liquidacion = armar(entradas);
   pintarEquipo(liquidacion);
   pintarDetalle(liquidacion);
   pintarDirector(liquidacion);
   pintarBtl(liquidacion);
   pintarExportar(liquidacion);
+  pintarEscenarios(entradas, obtenerParametros(), liquidacion);
   restaurar();
 }
 

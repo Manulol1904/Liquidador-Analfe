@@ -170,7 +170,8 @@ function estiloDe(lib, hoja, ref, origen) {
 function ajustesV19(lib, datos) {
   const p = datos.ctx.parametros;
   const resultado = datos.ctx.resultado;
-  const topeProducto = num(p.topeProducto) ?? 1.2;
+  if (num(p.topeProducto) === null) throw new Error("Falta el parámetro topeProducto.");
+  const topeProducto = num(p.topeProducto);
   const topeCongreso = Math.min(num(p.topeCongreso) ?? 1, topeProducto);
   // Parámetros nuevos en Escenarios (filas libres 13 y 34), editables en amarillo.
   for (const [fila, etiqueta, valor, ayuda, nombre] of [
@@ -724,8 +725,8 @@ async function libroDe(datos, clave) {
 }
 
 function mesVisible() {
-  const transicion = obtenerParametros().transicion || {};
-  return document.querySelector("#mes-carga")?.value || transicion.inicio || transicion.desde || "";
+  const parametros = obtenerParametros();
+  return document.querySelector("#mes-carga")?.value || parametros.periodo?.meses?.[0] || parametros.transicion?.inicio || parametros.transicion?.desde || "";
 }
 
 function liquidacionDe(liquidacion) {

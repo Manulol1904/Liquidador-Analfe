@@ -209,7 +209,7 @@
     const filaMes = (factura, base, extra) => ({
       elegida: true,
       hoja: "Facturacion",
-      asesor: "Hernando Rozo",
+      asesor: "Nombre14 Nombre44",
       grupo: "Educación",
       cuenta: "41600511",
       base,
@@ -226,21 +226,21 @@
       filaMes("F", 10, { fecha: fechaOtroMes }),
       filaMes("G", 5, { asesor: "Otra Persona" }),
     ];
-    const comercialHernando = {
+    const comercialNombre14 = {
       ...comercialPrueba,
-      nombre: "Hernando Rozo",
-      nombreFacturacion: "Hernando Rozo",
+      nombre: "Nombre14 Nombre44",
+      nombreFacturacion: "Nombre14 Nombre44",
       anteriorMes: { "2026-10": { meta: 100, produccionManual: null } },
     };
     const paramsAnticipo = { anticipos: { prefijoCuenta: "27209" } };
-    const produccionHernando = produccionAnterior(muestraProduccion, comercialHernando, "2026-10", paramsAnticipo);
-    probar("producción (cumplimiento) incluye el anticipo 27209", produccionHernando.produccion, 140);
-    probar("base comisión = valor total (incluye anticipo)", produccionHernando.produccionSinAnticipos, 140);
-    probar("producción anterior lista el anticipo en el total", produccionHernando.lineas.some((fila) => fila.factura === "A"), true);
-    probar("producción anterior deja fuera la hoja complementaria", produccionHernando.lineas.some((fila) => fila.factura === "C"), false);
-    probar("producción anterior deja fuera la fila sin fecha", produccionHernando.lineas.some((fila) => fila.factura === "E"), false);
-    probar("producción anterior deja fuera otro mes", produccionHernando.lineas.some((fila) => fila.factura === "F"), false);
-    const comisionAnticipo = comisionAnteriorTramos(100, produccionHernando.produccion, reglasAnterior, produccionHernando.produccion);
+    const produccionNombre14 = produccionAnterior(muestraProduccion, comercialNombre14, "2026-10", paramsAnticipo);
+    probar("producción (cumplimiento) incluye el anticipo 27209", produccionNombre14.produccion, 140);
+    probar("base comisión = valor total (incluye anticipo)", produccionNombre14.produccionSinAnticipos, 140);
+    probar("producción anterior lista el anticipo en el total", produccionNombre14.lineas.some((fila) => fila.factura === "A"), true);
+    probar("producción anterior deja fuera la hoja complementaria", produccionNombre14.lineas.some((fila) => fila.factura === "C"), false);
+    probar("producción anterior deja fuera la fila sin fecha", produccionNombre14.lineas.some((fila) => fila.factura === "E"), false);
+    probar("producción anterior deja fuera otro mes", produccionNombre14.lineas.some((fila) => fila.factura === "F"), false);
+    const comisionAnticipo = comisionAnteriorTramos(100, produccionNombre14.produccion, reglasAnterior, produccionNombre14.produccion);
     probar("cumplimiento con anticipos", comisionAnticipo.cumplimiento, 1.4);
     probar("comisión sobre valor total", comisionAnticipo.comision, 140 * comisionAnticipo.tasa);
 
@@ -265,13 +265,13 @@
     probar("la nueva del director sigue siendo mayor", 7208412 > comisionDirector, true);
 
     const octubre = [
-      ["Carolina Gómez", 42000000, 37713000, 2639910],
-      ["Consuelo Castro", 25000000, 17510000, 875500],
-      ["Hernando Rozo", 49000000, 49062240, 4906224],
-      ["Leidy Lizcano", 23000000, 23841000, 2384100],
-      ["Lynette Arango", 41000000, 38465300, 3461877],
-      ["Oriette Henríquez", 30000000, 33897810, 3728759.1],
-      ["Tatiana Acuña", 39000000, 48449090, 5329399.9],
+      ["Nombre12 Nombre32", 42000000, 37713000, 2639910],
+      ["Nombre13 Nombre23", 25000000, 17510000, 875500],
+      ["Nombre14 Nombre44", 49000000, 49062240, 4906224],
+      ["Nombre35 Nombre18", 23000000, 23841000, 2384100],
+      ["Nombre19 Nombre26", 41000000, 38465300, 3461877],
+      ["Nombre20 Nombre10", 30000000, 33897810, 3728759.1],
+      ["Nombre21 Nombre37", 39000000, 48449090, 5329399.9],
     ];
     let sumaComisiones = 0;
     octubre.forEach(([nombre, meta, produccion, comision]) => {
@@ -282,7 +282,7 @@
     probar("total de comisiones de octubre", sumaComisiones, 23325770);
 
     const sinMeta = liquidarComercial(
-      { ...comercialHernando, anteriorMes: { "2026-10": { meta: null, produccionManual: null } } },
+      { ...comercialNombre14, anteriorMes: { "2026-10": { meta: null, produccionManual: null } } },
       [filaMes("A", 100, {})],
       "2026-10",
       PARAMETROS_INICIALES,
@@ -294,7 +294,7 @@
     probar("sin meta avisa", sinMeta.avisos.includes("Falta la meta mensual de la política anterior"), true);
 
     const manual = liquidarComercial(
-      { ...comercialHernando, anteriorMes: { "2026-10": { meta: 100, produccionManual: 50 } } },
+      { ...comercialNombre14, anteriorMes: { "2026-10": { meta: 100, produccionManual: 50 } } },
       [filaMes("A", 100, { comision: null })],
       "2026-10",
       PARAMETROS_INICIALES,

@@ -9,6 +9,7 @@
  *  1. Une todos los módulos de js/ (desde js/main.js) en un solo script clásico (IIFE) con esbuild.
  *     Quita los «?v=…» de los import para que cada módulo exista una sola vez.
  *  2. Mete en el HTML el CSS (css/tokens.css, css/estilos.css) y las librerías locales (lib/*.js).
+ *     Quita el BOM del CSS: dentro de <style> un BOM inicial anula la primera regla (box-sizing).
  *  3. Mete las plantillas y mapeos de plantillas/ en window.ANALFE_RECURSOS (xlsx en base64, JSON como objeto).
  *     js/recursos.js los lee de ahí, así que no hay fetch (que falla en file://).
  *  4. NO mete datos personales: datos/encabezados_comerciales.json se carga con el botón «Cargar encabezados (.json)».
@@ -65,7 +66,7 @@ html = html.replace(/^\uFEFF/, "");
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (t, href) => `@@CSS:${href}@@`);
 for (const m of [...html.matchAll(/@@CSS:([^@]+)@@/g)]) {
   html = html.replace(m[0], () => `<style>/* ${m[1]} */\n${"\u0000"}</style>`.replace("\u0000", "@@CSSDATA@@"));
-  html = html.replace("@@CSSDATA@@", await leer(m[1].replace(/\?.*$/, "")).then((c) => c.replace(/<\/style/gi, "<\\/style")));
+  html = html.replace("@@CSSDATA@@", await leer(m[1].replace(/\?.*$/, "")).then((c) => c.replace(/^\uFEFF/, "").replace(/<\/style/gi, "<\\/style")));
 }
 const libs = [...html.matchAll(/<script src="(lib\/[^"]+)"><\/script>/g)];
 for (const m of libs) {

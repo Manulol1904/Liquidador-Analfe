@@ -7,22 +7,15 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { liquidarComercial, esRecaudo, clasificarProducto } from "../js/calculos.js";
 import { PARAMETROS_INICIALES } from "../js/parametros.js";
+import { comercialSintetico } from "./fixtures/equipo_sintetico.mjs";
 
-const comercial = {
-  ...PARAMETROS_INICIALES.comerciales.find((c) => c.nombre.includes("Leidy")) || PARAMETROS_INICIALES.comerciales[0],
-  nombre: "Leidy Lizcano",
-  nombreFacturacion: "Leidy Lizcano",
-  satisfaccion: 80,
-  serfiscal: 100,
-  ofertasAprobadas: 0,
-  primerasVentas: 0,
-};
+const comercial = comercialSintetico({ nombre: "Comercial A", nombreFacturacion: "Comercial A" });
 
 function filaEdu({ base, estado = "CANCELADA", factura = "FV1", cuenta = "41601103 Seminario", grupo = "Educación", dia = 16 }) {
   return {
     elegida: true,
     hoja: "Facturacion ",
-    asesor: "Leidy Lizcano",
+    asesor: "Comercial A",
     grupo,
     cuenta,
     base,

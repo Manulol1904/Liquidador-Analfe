@@ -22,16 +22,16 @@ describe("Edu/AT canal nacional en política nueva", () => {
 
   it("suma equipo + Dirección Comercial = 230.256.640 (como el Excel)", () => {
     const filas = [
-      { elegida: true, asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 100_000_000, fecha, estado: "CANCELADA" },
-      { elegida: true, asesor: "Tatiana Acuña", grupo: "Asistencia Técnica", cuenta: "41707015", base: 122_746_640, fecha, estado: "CANCELADA" },
-      { elegida: true, asesor: "Lynette Arango", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, estado: "CANCELADA" },
-      { elegida: true, asesor: "Oriette Henriquez", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, estado: "CANCELADA" },
-      { elegida: true, asesor: "Consuelo Castro", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, estado: "CANCELADA" },
+      { elegida: true, asesor: "Nombre14 Nombre44", grupo: "Educación", cuenta: "41601103", base: 100_000_000, fecha, estado: "CANCELADA" },
+      { elegida: true, asesor: "Nombre21 Nombre37", grupo: "Asistencia Técnica", cuenta: "41707015", base: 122_746_640, fecha, estado: "CANCELADA" },
+      { elegida: true, asesor: "Nombre19 Nombre26", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, estado: "CANCELADA" },
+      { elegida: true, asesor: "Nombre20 Nombre11", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, estado: "CANCELADA" },
+      { elegida: true, asesor: "Nombre13 Nombre23", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, estado: "CANCELADA" },
       { elegida: true, asesor: "Direccion Comercial ", grupo: "Educación", cuenta: "41601201", base: 1_000_000, fecha, estado: "CANCELADA" },
       { elegida: true, asesor: "Direccion Comercial ", grupo: "Jornada Analfista", cuenta: "41600511", base: 1_200_000, fecha, estado: "CANCELADA" },
       { elegida: true, asesor: "Direccion Comercial ", grupo: "Educación", cuenta: "41601001", base: 1_440_000, fecha, estado: "CANCELADA" },
       { elegida: true, asesor: "Direccion Comercial ", grupo: "Educación", cuenta: "27209504", base: 270_000, fecha, estado: "CANCELADA" },
-      { elegida: true, asesor: "Tatiana Acuña", grupo: "BTL", cuenta: "27209528", base: 8_400_000, fecha, estado: "CANCELADA" },
+      { elegida: true, asesor: "Nombre21 Nombre37", grupo: "BTL", cuenta: "27209528", base: 8_400_000, fecha, estado: "CANCELADA" },
     ];
 
     assert.equal(ventaEduAtReconocida(filas, "2026-10", p, new Map(), new Map()), 230_256_640);

@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { metaBaseSocialCalculada, metaBaseSocialDelMes, liquidarComercial } from "../js/calculos.js";
 import { PARAMETROS_INICIALES } from "../js/parametros.js";
+import { comercialSintetico } from "./fixtures/equipo_sintetico.mjs";
 
 const p = structuredClone(PARAMETROS_INICIALES);
 
@@ -28,7 +29,7 @@ describe("meta base social por mes", () => {
 
   it("liquidarComercial usa la meta manual del mes", () => {
     const comercial = {
-      ...p.comerciales[0],
+      ...comercialSintetico(),
       baseSocialInicial: 87,
       ingresos: 0,
       retiros: 0,
@@ -50,7 +51,7 @@ describe("meta base social por mes", () => {
 
   it("regla del 100 %: bajo 100 % de cumplimiento → 0 puntos", () => {
     const comercial = {
-      ...p.comerciales[0],
+      ...comercialSintetico(),
       baseSocialInicial: 87,
       ingresos: 0,
       retiros: 0,

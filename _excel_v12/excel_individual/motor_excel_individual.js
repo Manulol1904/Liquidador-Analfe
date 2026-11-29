@@ -187,7 +187,7 @@ export function escribirCelda(lib, hoja, ref, valor, { sobreFormula = false } = 
   lib.xml[ruta] = x.slice(0, rf.index) + filaXml + x.slice(rf.index + rf[0].length);
 }
 
-// Reemplaza fichas (p. ej. "COMSEL" → "Hernando") en los nombres definidos y en todas las fórmulas.
+// Reemplaza fichas (p. ej. "COMSEL" → "Nombre14") en los nombres definidos y en todas las fórmulas.
 export function reemplazarFichas(lib, mapa) {
   const pares = Object.entries(mapa).sort((a, b) => b[0].length - a[0].length);
   const cambiar = (t) => {
@@ -287,7 +287,7 @@ export async function guardar(lib, { recalcularAlAbrir = true, tipo = "uint8arra
 }
 
 // Atajo: plantilla + datos → archivo.
-//   datos = { fichas: {COMSEL:"Hernando", COMA:"Carolina", ...}, celdas: [{hoja, ref, valor}], clave?: string }
+//   datos = { fichas: {COMSEL:"Nombre14", COMA:"Nombre12", ...}, celdas: [{hoja, ref, valor}], clave?: string }
 export async function generarLibroIndividual(plantilla, datos, JSZip, opciones = {}) {
   const lib = await abrirPlantilla(plantilla, JSZip);
   reemplazarFichas(lib, datos.fichas || {});

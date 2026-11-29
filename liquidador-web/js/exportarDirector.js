@@ -5,7 +5,7 @@
  * No guarda la clave: se recibe al exportar y se olvida.
  */
 import * as M from "./excel/motor_excel_individual.js";
-import { factorCurva, produccionTotalMes } from "./calculos.js";
+import { aliasesCanalNacional, factorCurva, inicioTransicion, produccionTotalMes, utilidadBaseBtl } from "./calculos.js";
 import { encabezadoDirector } from "./encabezados.js";
 import { obtenerParametros } from "./parametros.js";
 import { obtenerFacturacion } from "./carga.js";
@@ -18,12 +18,22 @@ const limpio = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const siNo = (v) => (v === true ? "SÍ" : null); // sin marcar = pendiente (celda vacía), como en la referencia
 const fechaTexto = (f) => (f instanceof Date ? `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}` : (f ? String(f) : null));
+const directorDelMes = (parametros, mes) => parametros?.director?.porMes?.[mes]
+  || (String(mes) === String(parametros?.periodo?.meses?.[0] || inicioTransicion(parametros))
+    ? {
+      metaBaseSocial: parametros?.director?.metaBaseSocialEquipo ?? null,
+      cierreBaseSocial: parametros?.director?.baseSocialCierreEquipo ?? null,
+      metaEduAt: parametros?.director?.metaEduAtEquipo ?? null,
+      metaMisionReferencia: parametros?.director?.metaMisionEquipo ?? null,
+    }
+    : { metaBaseSocial: null, cierreBaseSocial: null, metaEduAt: null, metaMisionReferencia: null });
 
 // ───────────── Datos (sin formato) ─────────────
 /** Arma los datos del libro del director desde la liquidación del mes (la misma que muestra la vista Director). */
 export function construirDatosDirector(liquidacion, parametros, filas, mes) {
   const p = parametros;
   const d = liquidacion.director;
+  const datosMesDirector = directorDelMes(p, mes);
   const enc = encabezadoDirector(p.director);
   const [anio, numeroMes] = String(mes).split("-").map(Number);
   const total = produccionTotalMes(filas || [], mes, p);
@@ -74,14 +84,16 @@ export function construirDatosDirector(liquidacion, parametros, filas, mes) {
     .map((c) => ({ nombre: c.nombre, motivo: c.activoDesde && c.activoDesde > mes ? `aún no liquida en ${MESES[numeroMes - 1]}` : "no liquida en el mes" }));
   // Canal nacional (núm. 5.9): líneas a nombre de la Dirección Comercial. Solo informativo.
   const sinTilde = (t) => limpio(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const canal = total.lineas.filter((f) => /direccion comercial/i.test(sinTilde(f.asesor)));
+  const aliasesCanal = aliasesCanalNacional(p).map((alias) => sinTilde(alias));
+  const canal = total.lineas.filter((f) => aliasesCanal.includes(sinTilde(f.asesor)));
   const sumar = (lista) => lista.reduce((s, f) => s + (Number(f.base) || 0), 0);
   // BTL del director (primer evento BTL del mes).
   const b = btlMes[0];
   const ev = b?.evento || {};
   const ingreso = num(ev.ingreso) ?? eventosBtl[0]?.ingreso ?? null;
   const costo = num(ev.costo);
-  const utilidadReal = ingreso !== null && costo !== null ? ingreso - costo - ingreso * p.costos.ica - costo * p.costos.gmf : null;
+  // Utilidad del motor; si el evento quedó Pendiente (sin utilidad presupuestada) se informa con la misma fórmula del motor.
+  const utilidadReal = num(b?.utilidad) ?? (ingreso !== null && costo !== null && ingreso !== 0 ? utilidadBaseBtl(ingreso, costo, p.costos) : null);
   const responsable = (liquidacion.resultados || []).find((r) => r.nombre === b?.responsable);
   const imrResp = responsable ? (responsable.comercial.basico ?? 0) + (responsable.comercial.oportunidad ?? 0) : null;
   const pctCom = num(b?.porcentajeComercial);
@@ -89,15 +101,14 @@ export function construirDatosDirector(liquidacion, parametros, filas, mes) {
   const conReparto = Array.isArray(b?.comerciales) && b.comerciales.some((c) => Number.isFinite(c.bruto));
   const comercialPreliminar = conReparto
     ? b.comerciales.reduce((s, c) => s + Math.min(c.bruto ?? 0, c.porEvento ?? Infinity, c.anual ?? Infinity), 0)
-    : pctCom === null || imrResp === null ? null
-    : Math.min(pctCom * imrResp, p.btlComercial.topeEvento * imrResp, Math.max(0, p.btlComercial.topeAnio * imrResp - (Number(responsable.comercial.btlPagadoAnio) || 0)));
+    : null; // Sin detalle del motor (evento Pendiente) no se recalcula el pago aquí: la única fuente es liquidarBtl.
   const cond = ev.condiciones || {};
   return {
-    mes, anio, numeroMes, topeProducto: num(p.topeProducto) ?? 1.2,
+    mes, anio, numeroMes, topeProducto: num(p.topeProducto),
     director: { nombre: enc.nombreOficial || null, cargo: enc.cargo || null, basico: num(enc.basico), oportunidad: num(enc.oportunidad), historico: enc.historico },
     metodo: METODOS[p.director.metodo] || METODOS.totales, regla100: p.director.regla100 ? "SÍ" : "NO",
-    metaMision: num(d.metasEquipo?.mision), metaBaseSocial: num(p.director.metaBaseSocialEquipo),
-    metaMisionReferencia: num(p.director.metaMisionEquipo),
+    metaMision: num(d.metasEquipo?.mision), metaBaseSocial: num(datosMesDirector.metaBaseSocial),
+    metaMisionReferencia: num(datosMesDirector.metaMisionReferencia),
     equipo, noIncluidos, grupos, eventosBtl, facturas, hojaFacturacion: limpio(total.lineas[0]?.hoja) || null,
     canal: {
       meta: num(p.director.metaCanalNacional), produccion: canal.length ? sumar(canal) : null, ventaReconocida: num(p.director.ventaCanalNacional),
@@ -133,7 +144,7 @@ export function construirDatosDirector(liquidacion, parametros, filas, mes) {
 /** v15: datos para el libro con forma de comercial (encabezado, filas del detalle, puntos del equipo, parámetros). */
 function extrasV15(liquidacion, p, enc, facturas, equipo, canal) {
   const d = liquidacion.director || {};
-  const claveCanal = canal.length ? limpio(canal[0].asesor) : "Direccion Comercial";
+  const claveCanal = canal.length ? limpio(canal[0].asesor) : limpio(aliasesCanalNacional(p)[0] || "Canal nacional");
   const filas = equipo.map((e) => ({ ...e }));
   filas.push({ nombre: "Canal nacional (Dirección Comercial)", clave: claveCanal });
   const conocidas = new Set(filas.map((f) => f.clave.toLowerCase()));
@@ -217,9 +228,9 @@ export function valoresDirector(datos) {
     tasaAnterior: tasaTxt(datos.param.tasaAnterior), tasaBtl: tasaTxt(datos.param.tasaBtlAnterior), nLineas: String(r.lineas),
     hojaFacturacion: datos.hojaFacturacion || "Facturación", eventosBtl: datos.eventosBtl.map((e) => `${e.evento}: ${pesos(e.ingreso)}`).join("; ") || "sin eventos",
     eventoBtl: b.evento || "sin evento BTL", comercialBtl: b.comercialNombre || "Pendiente", btlComercial: pesos(b.comercialPreliminar),
-    btlTopeEvento: pesos(imr === null ? null : 0.25 * imr, 2), btlTopeEventoEntero: pesos(imr === null ? null : 0.25 * imr),
+    btlTopeEvento: pesos(imr === null ? null : datos.paramV15?.btlTopeEvento * imr, 2), btlTopeEventoEntero: pesos(imr === null ? null : datos.paramV15?.btlTopeEvento * imr),
     utilPresup: pesos(b.utilidadPresupuestada), utilReal: pesos(b.utilidadReal), cumpUtil: pct(cumpUtil), margenBtl: pct(margen),
-    limiteConjunto: pesos(b.utilidadReal === null ? null : b.utilidadReal * 0.25), ingresoPresupuestado: pesos(b.ingresoPresupuestado),
+    limiteConjunto: pesos(b.utilidadReal === null ? null : b.utilidadReal * datos.paramV15?.btlSalvaguarda), ingresoPresupuestado: pesos(b.ingresoPresupuestado),
     btlPagado: pesos(b.pagadoAnio), btlPagadoEvento: det.evento || "(sin dato)", btlPagadoDoc: det.documento || "(sin dato)", btlPagadoFecha: det.fecha || "(sin dato)",
     canalMeta: datos.canal.meta === null ? "(sin dato)" : pesos(datos.canal.meta), canalProduccion: pesos(datos.canal.produccion), canalEdu: pesos(datos.canal.edu), canalJornada: pesos(datos.canal.jornada),
     cartones: datos.cultural.cartones === null ? "(sin dato)" : miles(datos.cultural.cartones), valorCarton: pesos(datos.cultural.valorCarton),
@@ -235,7 +246,9 @@ export function valoresDirector(datos) {
       ? `Aun sumando el BTL anterior (${pesos(r.btlAnterior)}), el esquema anterior (${pesos(totalAnterior, 2)}) queda por debajo.`
       : `Sumando el BTL anterior (${pesos(r.btlAnterior)}), el esquema anterior (${pesos(totalAnterior, 2)}) queda por encima.`,
     fraseCumpUtil: cumpUtil === null ? " Falta la utilidad presupuestada del evento." : cumpUtil >= 1 ? ` En ${b.evento} supera el 100 %.` : ` En ${b.evento} queda en ${pct(cumpUtil)}.`,
-    fraseMargen: margen === null ? "" : margen > 0.15 ? ` En ${b.evento} queda por encima del 15 %.` : ` En ${b.evento} queda en ${pct(margen)}.`,
+    fraseMargen: margen === null ? "" : Number.isFinite(Number(datos.paramV15?.btlMargenAlto)) && margen > Number(datos.paramV15.btlMargenAlto)
+      ? ` En ${b.evento} queda por encima del ${pct(datos.paramV15.btlMargenAlto, 0)}.`
+      : ` En ${b.evento} queda en ${pct(margen)}.`,
     fraseRecaudo: b.ingresoPresupuestado === null ? "Falta el ingreso presupuestado del evento para confirmar la meta de recaudo. Elija SÍ o NO."
       : `El ingreso de ejecución (${pesos(b.ingreso)}) ${b.ingreso >= b.ingresoPresupuestado ? "supera" : "no alcanza"} el ingreso presupuestado (${pesos(b.ingresoPresupuestado)}). Confírmelo si el criterio oficial es otro.`,
   };
@@ -313,7 +326,8 @@ export async function libroDirector(datos, { clave, plantilla, textos, mapeo, JS
 function ajustesDirectorV19(lib, datos) {
   const H = "Liquidación";
   const pct = (v) => `${(Number(v) * 100).toLocaleString("es-CO", { maximumFractionDigits: 2 })} %`;
-  const tope = num(datos.topeProducto) ?? 1.2;
+  if (num(datos.topeProducto) === null) throw new Error("Falta el parámetro topeProducto.");
+  const tope = num(datos.topeProducto);
   const topeCongreso = Math.min(num(datos.param?.topeCongreso ?? datos.paramV15?.topeCongreso) ?? 1, tope);
   for (const col of ["A", "B", "C"]) { const s = M.leerEstilo(lib, "Parámetros", `${col}28`); if (s !== null) M.ponerEstilo(lib, "Parámetros", `${col}29`, s); }
   M.escribirCelda(lib, "Parámetros", "A29", "Tope por producto (5.4)");
@@ -377,8 +391,8 @@ export function nombreArchivoDirector(mes) {
 function sinTildeMin(t) { return String(t ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
 
 function mesVisible() {
-  const t = obtenerParametros().transicion || {};
-  return globalThis.document?.querySelector("#mes-carga")?.value || t.inicio || t.desde || "";
+  const p = obtenerParametros();
+  return globalThis.document?.querySelector("#mes-carga")?.value || p.periodo?.meses?.[0] || p.transicion?.inicio || p.transicion?.desde || "";
 }
 
 /** Excel del director con la liquidación que muestra la app (la de la vista Director). */
