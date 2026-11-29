@@ -45,11 +45,12 @@ body {
   margin: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  height: 100%;
+  overflow: hidden; /* el scroll vive en main; si no, sticky del riel se rompe */
 }
 
 body {
-  min-height: 100vh;
+  min-height: 100%;
   font-family: var(--fuente);
   font-size: var(--tipo-base);
   font-weight: var(--peso-regular);
@@ -80,15 +81,17 @@ body {
   grid-template-rows: 48px minmax(0, 1fr);
   width: 100%;
   max-width: 100%;
-  min-height: 100vh;
+  height: 100%;
+  max-height: 100dvh;
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .barra-app {
   grid-column: 1 / -1;
   grid-row: 1;
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 30;
   display: flex;
   align-items: center;
@@ -203,14 +206,13 @@ body {
 .riel {
   grid-column: 1;
   grid-row: 2;
-  position: sticky;
-  top: 48px;
-  align-self: start;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   width: var(--riel);
   max-width: var(--riel);
-  height: calc(100vh - 48px);
+  height: auto;
+  min-height: 0;
   background: var(--color-neutro-0);
   border-right: 1px solid var(--color-neutro-200);
   padding: var(--espacio-2) 0;
@@ -348,6 +350,7 @@ main {
   max-width: 100%;
   width: 100%;
   min-width: 0;
+  min-height: 0; /* permite scroll dentro de la celda del grid */
   padding: 16px var(--margen-pagina) 32px;
   display: flex;
   flex-direction: column;
@@ -931,7 +934,7 @@ button.boton--primario,
   gap: var(--espacio-3);
   flex-wrap: nowrap;
   position: sticky;
-  top: 86px;
+  top: 0;
   z-index: 2;
   background: var(--color-neutro-100);
   padding: var(--espacio-2) 0;
@@ -1396,7 +1399,7 @@ input.falta-utilidad {
 
 .barra-acciones {
   position: sticky;
-  top: 86px;
+  top: 0;
   z-index: 3;
   display: flex;
   justify-content: space-between;
@@ -1980,10 +1983,10 @@ input.falta-utilidad {
   box-shadow: var(--sombra-tarjeta);
 }
 
-/* Sub-navegación de anclas, pegada bajo la barra de la app */
+/* Sub-navegación de anclas, pegada al tope del área de contenido */
 .ficha-pantalla .subnav {
   position: sticky;
-  top: 48px;
+  top: 0;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -2023,7 +2026,7 @@ input.falta-utilidad {
 }
 
 [id^="ficha-"] {
-  scroll-margin-top: 140px;
+  scroll-margin-top: 48px;
 }
 
 .ficha-pantalla {
@@ -2049,7 +2052,7 @@ input.falta-utilidad {
 
 .ficha-lateral {
   position: sticky;
-  top: 92px;
+  top: 0;
   align-self: start;
   display: flex;
   flex-direction: column;
@@ -3002,7 +3005,7 @@ details.seccion > summary:focus-visible {
 
 .grupo-param__ayuda {
   position: sticky;
-  top: 92px;
+  top: 0;
   padding: var(--pad-tarjeta);
   background: var(--color-primario-50);
   border: 1px solid var(--color-neutro-200);
@@ -3175,7 +3178,7 @@ details.seccion > summary:focus-visible {
 
 .director-layout__lateral {
   position: sticky;
-  top: 92px;
+  top: 0;
   display: flex;
   flex-direction: column;
   gap: var(--gap-densidad);
@@ -3275,7 +3278,7 @@ details.seccion > summary:focus-visible {
   text-align: right;
 }
 
-/* D4: sin scroll vertical propio. La página es el único scroll. */
+/* D4: sin scroll vertical propio. El scroll vertical vive en main. */
 .tabla-scroll {
   max-height: none;
   overflow-y: visible;
@@ -3477,7 +3480,7 @@ details.seccion > summary:focus-visible {
 
 .tabla-vista thead th {
   position: sticky;
-  top: 48px;
+  top: 0;
   z-index: 2;
   background: var(--color-neutro-100);
 }
@@ -4342,6 +4345,9 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
   /* ---------- Marco: barra superior + menú lateral a toda la altura ---------- */
   .app {
     grid-template-rows: var(--alto-barra) minmax(0, 1fr);
+    height: 100%;
+    max-height: 100dvh;
+    overflow: hidden;
     background: linear-gradient(to right, var(--color-neutro-0) calc(var(--riel) - 1px), var(--borde-suave) calc(var(--riel) - 1px), var(--borde-suave) var(--riel), transparent var(--riel));
   }
   .barra-app {
@@ -4396,8 +4402,9 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
   .barra-app .boton-densidad:hover { background: rgba(255, 255, 255, 0.08); }
 
   .riel {
-    top: var(--alto-barra);
-    height: calc(100vh - var(--alto-barra));
+    align-self: stretch;
+    height: auto;
+    min-height: 0;
     padding: var(--espacio-3) 0;
     gap: 2px;
     background: var(--color-neutro-0);
@@ -4611,7 +4618,7 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
   /* Encabezado fijo: en tablas con su propio scroll (top 0) y en el ranking del equipo (bajo la barra) */
   .tabla-scroll .tabla thead th, .tabla-scroll .tabla-fija thead th { position: sticky; top: 0; z-index: 2; }
   .equipo-ranking .ranking-scroll { overflow: visible; }
-  .tabla-ranking thead th { position: sticky; top: var(--alto-barra); z-index: 3; }
+  .tabla-ranking thead th { position: sticky; top: 0; z-index: 3; }
   .tabla-ranking thead th:first-child { background: var(--tabla-cabeza-fondo); }
   .tabla-ranking tfoot td:first-child { background: var(--tabla-total-fondo); }
   /* Mini barra del score: azul si llega al mínimo, gris si no (el rojo queda para alertas) */
@@ -4763,7 +4770,7 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
   .ficha-barra__titulo h2, .ficha-barra__titulo p { white-space: normal; overflow: visible; }
   .ficha-barra__titulo p { margin-top: 2px; color: var(--color-neutro-600); }
   .ficha-pantalla .subnav {
-    top: var(--alto-barra);
+    top: 0; /* main es el contenedor de scroll; la barra app queda fuera */
     gap: 2px; padding: var(--espacio-2) 0;
     background: var(--superficie-app);
     border-bottom: 1px solid var(--borde-suave);
