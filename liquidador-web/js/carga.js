@@ -9,6 +9,17 @@ import { htmlSeccionBtl, iniciarSeccionBtl } from "./cargaBtl.js";
 import { avisoBreve, escaparHtml, plural } from "./utilidades.js";
 import { cargarEncabezadosDeArchivo, estadoDeEncabezados } from "./encabezados.js";
 import { empaquetado } from "./recursos.js";
+import { analizarAvisosEventos, analizarAvisosProduccion } from "./avisos_carga.js";
+
+/** Último análisis de riesgos de carga (Pieza 5.1 → registro de pendientes). */
+let ultimoAnalisisCarga = { produccion: { textos: [], casos: [] }, eventos: { textos: [], casos: [] } };
+
+/** Avisos estructurados de la última carga (producción + eventos). */
+export function obtenerAvisosCarga() {
+  const casos = [...(ultimoAnalisisCarga.produccion?.casos || []), ...(ultimoAnalisisCarga.eventos?.casos || [])];
+  const textos = [...(ultimoAnalisisCarga.produccion?.textos || []), ...(ultimoAnalisisCarga.eventos?.textos || [])];
+  return { casos, textos, produccion: ultimoAnalisisCarga.produccion, eventos: ultimoAnalisisCarga.eventos };
+}
 
 const CAMPOS_FACTURACION = [
   { clave: "numero", titulo: "#", aliases: ["#", "numero", "número"] },
@@ -1122,9 +1133,14 @@ export function iniciarCarga(contenedor) {
       if (lineasMision.length) {
         avisos.push(`Misión Internacional: ${lineasMision.length} líneas en el libro (se usan para la política nueva con la suma de BASE).`);
       }
+      controlHoja4 = leerControlHoja4(libro);
+      const analisis = analizarAvisosProduccion(filas, mes, obtenerParametros(), {
+        sinHoja4: !controlHoja4 || !controlHoja4.filas?.length,
+      });
+      ultimoAnalisisCarga.produccion = analisis;
+      analisis.textos.forEach((t) => avisos.push(t));
       const sinAsesor = filas.filter((fila) => vacio(fila.asesor)).length;
       avisosPorTipo.facturacion = avisos;
-      controlHoja4 = leerControlHoja4(libro);
       pintarControlHoja4(filas, mes);
       vistas.facturacion = { filas, mes, hojas: [nombreHoja, ...extras] };
       pintarVistaTipo("facturacion");
@@ -1352,9 +1368,27 @@ export function iniciarCarga(contenedor) {
     selectHoja.innerHTML = Object.keys(libro)
       .map((nombre) => `<option value="${escaparHtml(nombre)}">${escaparHtml(nombre)}</option>`)
       .join("");
-    const preferida = tipo === "facturacion"
-      ? Object.keys(libro).find((nombre) => normalizar(nombre).startsWith("facturacion"))
-      : Object.keys(libro).find((nombre) => normalizar(nombre) === "productos" || normalizar(nombre).includes("producto"));
+    let preferida;
+    if (tipo === "facturacion") {
+      preferida = Object.keys(libro).find((nombre) => normalizar(nombre).startsWith("facturacion"));
+    } else {
+      const nombres = Object.keys(libro);
+      const exacta = nombres.find((nombre) => normalizar(nombre) === "productos");
+      const parciales = nombres.filter((nombre) => normalizar(nombre).includes("producto"));
+      const usarExacta = obtenerParametros()?.correccionesPropuestas?.hojaProductosExacta === true;
+      preferida = usarExacta ? (exacta || parciales[0]) : (exacta || parciales[0] || nombres.find((n) => normalizar(n).includes("producto")));
+      // Comportamiento histórico (flag apagado): primera coincidencia exacta O parcial en un solo find.
+      if (!usarExacta) {
+        preferida = nombres.find((nombre) => normalizar(nombre) === "productos" || normalizar(nombre).includes("producto"));
+      }
+      if (parciales.length > 1) {
+        const analisisEvt = analizarAvisosEventos([], document.querySelector("#mes-carga")?.value, obtenerParametros(), { hojasProducto: parciales });
+        ultimoAnalisisCarga.eventos = {
+          textos: [...(ultimoAnalisisCarga.eventos?.textos || []), ...analisisEvt.textos],
+          casos: [...(ultimoAnalisisCarga.eventos?.casos || []), ...analisisEvt.casos],
+        };
+      }
+    }
     if (preferida) selectHoja.value = preferida;
     pintarMapa(tipo);
     actualizar(tipo);

@@ -11,6 +11,7 @@ import { obtenerParametros } from "./parametros.js";
 import { encabezadoDe } from "./encabezados.js";
 import { recurso } from "./recursos.js";
 import { generarExcelDirector, nombreArchivoDirector } from "./exportarDirector.js";
+import { textoEncabezadoRevision } from "./revision.js";
 
 const FICHAS = ["COMA", "COMB", "COMC", "COMD", "COME", "COMF"];
 const POS_PLANTILLA = { COMA: 1, COMB: 2, COMSEL: 3, COMC: 4, COMD: 5, COME: 6, COMF: 7 };
@@ -720,8 +721,19 @@ async function libroDe(datos, clave) {
   }
   ajustesV19(lib, datos);
   if (datos.ctx.comercial.tieneEsquemaAnterior === false || encabezadoDe(datos.ctx.comercial).comparaAnterior === false) marcarNoAplicaAnterior(lib);
+  escribirMarcaRevisionPlantilla(lib, datos.ctx.mes || mesVisible(), { individual: true });
   if (clave) await M.proteger(lib, clave);
   return M.guardar(lib);
+}
+
+function escribirMarcaRevisionPlantilla(lib, mes, { individual = false } = {}) {
+  const texto = textoEncabezadoRevision(obtenerParametros(), mes, { individual });
+  const hoja = lib.hojas["Supuestos y pendientes"] ? "Supuestos y pendientes" : (lib.hojas.Liquidación ? "Liquidación" : null);
+  if (!hoja) return;
+  const ref = hoja === "Supuestos y pendientes" ? "A1" : "A2";
+  const previo = M.leerCelda(lib, hoja, ref);
+  const valor = previo && String(previo).trim() ? `${texto} · ${previo}` : texto;
+  M.escribirCelda(lib, hoja, ref, valor, { sobreFormula: true });
 }
 
 function mesVisible() {

@@ -179,6 +179,30 @@ body {
   font-weight: var(--peso-semibold);
 }
 
+.badge-revision {
+  margin: 0;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.2;
+}
+.badge-revision:focus-visible {
+  outline: 2px solid var(--color-acento-oro, #d4a017);
+  outline-offset: 2px;
+}
+
+.form-revision {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--espacio-3);
+  margin-top: var(--espacio-3);
+}
+
+.form-revision .campo-param--ancho {
+  grid-column: 1 / -1;
+}
+
 .boton-densidad {
   padding: 4px 10px;
   white-space: nowrap;
@@ -194,6 +218,22 @@ body {
     max-width: 11rem;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .badge-revision {
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 800px) {
+  .form-revision {
+    grid-template-columns: 1fr;
+  }
+
+  .badge-revision {
+    display: none;
   }
 }
 
@@ -4988,3 +5028,36 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
 @media screen and (max-width: 1366px) {
   .kpis.kpis--cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Pestaña Control (revisión, supuestos y pendientes) */
+.control-secciones {
+  display: grid;
+  gap: var(--espacio-5);
+}
+.control-detalle {
+  margin: 0 0 var(--espacio-3);
+}
+#control-revision .titulo-con-accion {
+  align-items: center;
+}
+.control-detalle ul {
+  margin: var(--espacio-2) 0 0;
+  padding-left: var(--espacio-5);
+}
+#panel-control .tabla td .campo-editable,
+#panel-control .tabla td .entrada {
+  min-width: 7rem;
+  max-width: 12rem;
+}
+#panel-control .tabla td select.campo-editable {
+  margin-right: var(--espacio-2);
+}
+
+/* Transici�n visible (Equipo) */
+.equipo-transicion { margin-bottom: var(--espacio-4); }
+.tabla-transicion td:nth-child(6) { white-space: normal; min-width: 14rem; }
+.tabla-transicion .fila-director td { background: var(--color-primario-50); font-weight: var(--peso-semibold); }
+
+.kpis.kpis--dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.control-pago-kpis { margin: var(--espacio-3) 0; }
+.control-pago-detalle { margin-bottom: var(--espacio-4); }

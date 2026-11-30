@@ -81,6 +81,94 @@ function asegurarAnterior(parametros) {
   if (parametros.anterior.misionEstado !== "todas") parametros.anterior.misionEstado = "cancelada";
 }
 
+/** Selectores de anticipos (configs guardadas viejas: por defecto incluir = comportamiento histórico). */
+function asegurarAnticipos(parametros) {
+  const base = PARAMETROS_INICIALES.anticipos;
+  if (!parametros.anticipos || typeof parametros.anticipos !== "object") {
+    parametros.anticipos = clonar(base);
+    return;
+  }
+  if (!parametros.anticipos.prefijoCuenta) parametros.anticipos.prefijoCuenta = base.prefijoCuenta;
+  if (!parametros.anticipos.etiqueta) parametros.anticipos.etiqueta = base.etiqueta;
+  if (parametros.anticipos.politicaAnterior !== "excluir") parametros.anticipos.politicaAnterior = "incluir";
+  if (parametros.anticipos.politicaNueva !== "excluir") parametros.anticipos.politicaNueva = "incluir";
+}
+
+/** Claves de control / gerencia: configs guardadas viejas reciben defaults sin romper. */
+function asegurarGerencia(parametros) {
+  const base = PARAMETROS_INICIALES;
+  if (!parametros.estados || typeof parametros.estados !== "object") parametros.estados = clonar(base.estados);
+  if (!Array.isArray(parametros.estados.conocidos) || !parametros.estados.conocidos.length) {
+    parametros.estados.conocidos = clonar(base.estados.conocidos);
+  }
+  if (!parametros.estados.cuentan) parametros.estados.cuentan = clonar(base.estados.cuentan);
+  if (!parametros.estados.anteriorTodas) parametros.estados.anteriorTodas = base.estados.anteriorTodas;
+
+  if (!parametros.textosPolitica || typeof parametros.textosPolitica !== "object") parametros.textosPolitica = {};
+  parametros.textosPolitica = { ...clonar(base.textosPolitica), ...parametros.textosPolitica };
+  parametros.textosPolitica.transicion = { ...clonar(base.textosPolitica.transicion), ...(parametros.textosPolitica.transicion || {}) };
+  parametros.textosPolitica.misionEscenarioB = { ...clonar(base.textosPolitica.misionEscenarioB), ...(parametros.textosPolitica.misionEscenarioB || {}) };
+  parametros.textosPolitica.revision = {
+    ...clonar(base.textosPolitica.revision),
+    ...(parametros.textosPolitica.revision || {}),
+    etiquetas: {
+      ...clonar(base.textosPolitica.revision.etiquetas),
+      ...((parametros.textosPolitica.revision || {}).etiquetas || {}),
+    },
+  };
+
+  if (!parametros.escenarios || typeof parametros.escenarios !== "object") parametros.escenarios = {};
+  if (!parametros.escenarios.misionInternacional) parametros.escenarios.misionInternacional = clonar(base.escenarios.misionInternacional);
+  parametros.escenarios.misionMetaYEjecucion = {
+    ...clonar(base.escenarios.misionMetaYEjecucion),
+    ...(parametros.escenarios.misionMetaYEjecucion || {}),
+  };
+
+  if (!parametros.criterios || typeof parametros.criterios !== "object") parametros.criterios = {};
+  Object.entries(base.criterios).forEach(([clave, meta]) => {
+    parametros.criterios[clave] = { ...clonar(meta), ...(parametros.criterios[clave] || {}) };
+  });
+
+  if (!parametros.control || typeof parametros.control !== "object") parametros.control = {};
+  if (!parametros.control.supuestosPendientes || typeof parametros.control.supuestosPendientes !== "object") {
+    parametros.control.supuestosPendientes = clonar(base.control.supuestosPendientes);
+  } else {
+    Object.entries(base.control.supuestosPendientes).forEach(([clave, meta]) => {
+      parametros.control.supuestosPendientes[clave] = { ...clonar(meta), ...(parametros.control.supuestosPendientes[clave] || {}) };
+    });
+  }
+
+  if (!parametros.revision || typeof parametros.revision !== "object") parametros.revision = { porMes: {} };
+  if (!parametros.revision.porMes || typeof parametros.revision.porMes !== "object") parametros.revision.porMes = {};
+  mesesDelPeriodo(parametros).forEach((mes) => {
+    const actual = parametros.revision.porMes[mes] || {};
+    parametros.revision.porMes[mes] = {
+      estado: actual.estado === "revisado" || actual.estado === "aprobado" ? actual.estado : "borrador",
+      revisor: actual.revisor ?? "",
+      fecha: actual.fecha ?? null,
+      observacion: actual.observacion ?? "",
+      huella: actual.huella ?? null,
+      ajustePendiente: actual.ajustePendiente === true,
+    };
+  });
+
+  if (!parametros.correccionesPropuestas || typeof parametros.correccionesPropuestas !== "object") {
+    parametros.correccionesPropuestas = clonar(base.correccionesPropuestas);
+  } else {
+    Object.keys(base.correccionesPropuestas).forEach((clave) => {
+      if (parametros.correccionesPropuestas[clave] !== true) parametros.correccionesPropuestas[clave] = false;
+    });
+  }
+}
+
+function asegurarTodo(parametros) {
+  asegurarPeriodo(parametros);
+  asegurarDirectorPorMes(parametros);
+  asegurarAnterior(parametros);
+  asegurarAnticipos(parametros);
+  asegurarGerencia(parametros);
+}
+
 /**
  * Valores iniciales.
  * Comerciales y base social: matrices y parametros.xlsx de octubre 2026.
@@ -124,6 +212,10 @@ export const PARAMETROS_INICIALES = {
   },
   estados: {
     cuentan: ["CANCELADA"],
+    /** Valores de ESTADO esperados en Facturación / Misión / BTL (avisos; no define qué cuenta). */
+    conocidos: ["CANCELADA", "NO CANCELADA"],
+    /** Valor del selector «todas» en política anterior (comparar contra este, no contra literales). */
+    anteriorTodas: "todas",
   },
   canalNacional: {
     alias: ["Direccion Comercial"],
@@ -131,6 +223,10 @@ export const PARAMETROS_INICIALES = {
   anticipos: {
     prefijoCuenta: "27209",
     etiqueta: "Anticipos 27209",
+    /** Esquema anterior: "incluir" | "excluir" cuentas con prefijoCuenta en producción/comisión. */
+    politicaAnterior: "incluir",
+    /** Política nueva: "incluir" | "excluir" en Edu/AT / recaudo. */
+    politicaNueva: "incluir",
   },
   productos: [
     { clave: "educacion", nombre: "Educación", marcas: ["educ"] },
@@ -181,6 +277,108 @@ export const PARAMETROS_INICIALES = {
       factor: 0.1,
       aplicaA: "politicaNueva",
     },
+    /** Escenario B: escala ejecución y meta de Misión en la política nueva (copia). No cambia la liquidación oficial. */
+    misionMetaYEjecucion: {
+      factorEjecucion: 0.1,
+      factorMeta: 0.1,
+      aplicaA: "politicaNueva",
+      aplicaMetaDirector: false,
+    },
+  },
+  textosPolitica: {
+    etiquetaSimulacion: "Simulación. No es un pago oficial.",
+    transicion: {
+      numeral: "",
+      texto: "Durante el periodo de transición se calcula la compensación variable bajo el esquema anterior y bajo el nuevo modelo, y se reconoce el resultado más favorable.",
+    },
+    misionEscenarioB: {
+      numeral: "",
+      texto: "Por completar: numeral de la política. Ajustar la meta no implica reducir en igual proporción las ventas realizadas; el escenario solo cambia cuánto pesa Misión dentro del indicador de ventas.",
+    },
+    revision: {
+      noEsFirma: "No es una firma digital: deja constancia de quién revisó en este navegador.",
+      marcaBorrador: "BORRADOR – no usar para pago",
+      etiquetas: {
+        borrador: "Borrador",
+        revisado: "Revisado",
+        aprobado: "Aprobado para pago",
+      },
+    },
+  },
+  /**
+   * Metadatos de la pestaña Control › Supuestos.
+   * Los valores vigentes se leen siempre de los parámetros vivos; aquí solo fuente/numeral/validación.
+   */
+  criterios: {
+    neutralesSerfiscal: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    neutralesSatisfaccion: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    neutralesInnovacion: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    neutralesBaseSocial: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    margenSinValidar: { fuente: "supuesto", numeral: "", validado: false, quienValida: "Financiera / Comité" },
+    factorMargen: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    curvaPago: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    topes: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    pesos: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    misionOficial: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    misionEscenarios: { fuente: "supuesto", numeral: "", validado: false, quienValida: "Comité / Junta" },
+    btlAnterior: { fuente: "supuesto", numeral: "", validado: false, quienValida: "Dirección Comercial / Financiera" },
+    estadosCuentan: { fuente: "politica", numeral: "", validado: false, quienValida: "Financiera" },
+    anteriorEstados: { fuente: "supuesto", numeral: "", validado: false, quienValida: "Dirección Comercial / Financiera" },
+    transicion: { fuente: "politica", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    regla100Director: { fuente: "supuesto", numeral: "", validado: false, quienValida: "Comité de Compensación Variable" },
+    fechaManda: { fuente: "politica", numeral: "", validado: false, quienValida: "Financiera" },
+    hojasIgnoradas: { fuente: "politica", numeral: "", validado: false, quienValida: "Financiera" },
+  },
+  control: {
+    supuestosPendientes: {
+      margenSinValidar: {
+        activo: true,
+        descripcion: "Edu/AT sin margen certificado: variante conservadora con factor por defecto 0",
+        quienDecide: "Financiera / Comité",
+        variante: "margenFactorCero",
+      },
+      btlSinUtilidad: {
+        activo: true,
+        descripcion: "BTL sin utilidad presupuestada: no causa pago",
+        quienDecide: "Financiera",
+        variante: "btlCero",
+      },
+      misionMeta: {
+        activo: true,
+        descripcion: "Escenario B de Misión (meta y ejecución) pendiente de decisión",
+        quienDecide: "Comité / Junta",
+        variante: "ninguna",
+      },
+      anteriorTodas: {
+        activo: true,
+        descripcion: "Selector «todas» en política anterior: variante con solo estados que cuentan",
+        quienDecide: "Dirección Comercial / Financiera",
+        variante: "anteriorSoloCuentan",
+      },
+      ajusteManual: {
+        activo: true,
+        descripcion: "Ajuste / reliquidación marcado como pendiente",
+        quienDecide: "Comité de Compensación Variable",
+        variante: "sinAjustePendiente",
+      },
+      regla100BaseSocial: {
+        activo: true,
+        descripcion: "Regla del 100 % en base social (no figura en un numeral de la política)",
+        quienDecide: "Comité de Compensación Variable",
+        variante: "ninguna",
+      },
+    },
+  },
+  revision: {
+    porMes: {},
+  },
+  /** Correcciones de cálculo propuestas; todas apagadas. Prender una requiere aprobación explícita. */
+  correccionesPropuestas: {
+    misionNuevaSoloCuentan: false,
+    misionSoloHojasReconocidas: false,
+    excluirAsesorTotalDirector: false,
+    baseYFechasEnTexto: false,
+    hojaProductosExacta: false,
   },
   cultural: {
     valorCarton: 40000,
@@ -313,9 +511,7 @@ export const PARAMETROS_INICIALES = {
 
 
 let parametrosActuales = clonar(PARAMETROS_INICIALES);
-asegurarPeriodo(parametrosActuales);
-asegurarDirectorPorMes(parametrosActuales);
-asegurarAnterior(parametrosActuales);
+asegurarTodo(parametrosActuales);
 
 /** Devuelve el objeto que usarán los cálculos. Recibe nada. Devuelve el objeto vigente. */
 export function obtenerParametros() {
@@ -379,9 +575,7 @@ export function cargarGuardado() {
   const textoGuardado = localStorage.getItem(CLAVE_GUARDADO);
   if (!textoGuardado) {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
-    asegurarPeriodo(parametrosActuales);
-    asegurarDirectorPorMes(parametrosActuales);
-    asegurarAnterior(parametrosActuales);
+    asegurarTodo(parametrosActuales);
     return parametrosActuales;
   }
   let datos;
@@ -389,23 +583,17 @@ export function cargarGuardado() {
     datos = JSON.parse(textoGuardado);
   } catch (error) {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
-    asegurarPeriodo(parametrosActuales);
-    asegurarDirectorPorMes(parametrosActuales);
-    asegurarAnterior(parametrosActuales);
+    asegurarTodo(parametrosActuales);
     return parametrosActuales;
   }
   if (!formaValida(datos)) {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
-    asegurarPeriodo(parametrosActuales);
-    asegurarDirectorPorMes(parametrosActuales);
-    asegurarAnterior(parametrosActuales);
+    asegurarTodo(parametrosActuales);
     return parametrosActuales;
   }
   parametrosActuales = combinar(PARAMETROS_INICIALES, datos);
   conservarMesesAgregados(parametrosActuales, datos);
-  asegurarPeriodo(parametrosActuales);
-  asegurarDirectorPorMes(parametrosActuales);
-  asegurarAnterior(parametrosActuales);
+  asegurarTodo(parametrosActuales);
   // v19: la ICA por defecto pasa de 0,009660442 a 0,00966 (9,66 por mil exacto).
   if (parametrosActuales.costos?.ica === 0.009660442) parametrosActuales.costos.ica = 0.00966;
   return parametrosActuales;
@@ -424,9 +612,7 @@ export function borrarDatosGuardados() {
 /** Vuelve a los valores iniciales y los deja guardados en el navegador. */
 export function restaurarValoresIniciales() {
   parametrosActuales = clonar(PARAMETROS_INICIALES);
-  asegurarPeriodo(parametrosActuales);
-  asegurarDirectorPorMes(parametrosActuales);
-  asegurarAnterior(parametrosActuales);
+  asegurarTodo(parametrosActuales);
   guardarEnNavegador();
 }
 
@@ -450,9 +636,7 @@ export function importarJson(texto) {
   }
   parametrosActuales = combinar(PARAMETROS_INICIALES, datos);
   conservarMesesAgregados(parametrosActuales, datos);
-  asegurarPeriodo(parametrosActuales);
-  asegurarDirectorPorMes(parametrosActuales);
-  asegurarAnterior(parametrosActuales);
+  asegurarTodo(parametrosActuales);
   guardarEnNavegador();
 }
 
@@ -699,9 +883,7 @@ function seccionGrupo(grupo, principal) {
 }
 
 function htmlFormulario() {
-  asegurarPeriodo(parametrosActuales);
-  asegurarDirectorPorMes(parametrosActuales);
-  asegurarAnterior(parametrosActuales);
+  asegurarTodo(parametrosActuales);
   const p = parametrosActuales;
   const meses = mesesDelPeriodo(p);
   if (!meses.includes(mesMetas)) mesMetas = meses[0];
@@ -759,6 +941,17 @@ function htmlFormulario() {
         campo("mision.valorFacturaNueva", p.mision.valorFacturaNueva, { titulo: "Factura nueva", unidad: "pesos", ayuda: "Valor reconocido por factura de Misión" }),
         campo("mision.valorFacturaAnterior", p.mision.valorFacturaAnterior, { titulo: "Valor por misión (anterior)", unidad: "pesos", ayuda: "Esquema anterior: CANTIDAD del Excel × este valor (p. ej. 2 × $1.000.000)" })
       ), "La política nueva reconoce un valor fijo por factura.")
+      + tarjetaParam("Anticipos", ["anticipos"], camposParam(
+        `<label class="campo-param"><span class="campo-param__etiqueta">Prefijo de cuenta</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="anticipos.prefijoCuenta" data-tipo="texto" value="${escaparHtml(p.anticipos.prefijoCuenta || "")}" aria-label="Prefijo de cuenta de anticipos"></span><small class="ayuda-campo">Cuentas que empiezan así se tratan como anticipo</small></label>`,
+        `<label class="campo-param"><span class="campo-param__etiqueta">En política anterior</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="anticipos.politicaAnterior" data-tipo="texto" aria-label="Anticipos en política anterior">
+            <option value="incluir" ${p.anticipos.politicaAnterior === "excluir" ? "" : "selected"}>Incluir en producción</option>
+            <option value="excluir" ${p.anticipos.politicaAnterior === "excluir" ? "selected" : ""}>Excluir de producción</option>
+          </select></span><small class="ayuda-campo">Afecta comisión por tramos y base del director (esquema anterior)</small></label>`,
+        `<label class="campo-param"><span class="campo-param__etiqueta">En política nueva</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="anticipos.politicaNueva" data-tipo="texto" aria-label="Anticipos en política nueva">
+            <option value="incluir" ${p.anticipos.politicaNueva === "excluir" ? "" : "selected"}>Incluir en Edu/AT</option>
+            <option value="excluir" ${p.anticipos.politicaNueva === "excluir" ? "selected" : ""}>Excluir de Edu/AT</option>
+          </select></span><small class="ayuda-campo">Afecta ventas reconocidas de Edu/AT (recaudo CANCELADA)</small></label>`
+      ), "Por defecto se incluyen (como hasta ahora). Excluir quita las cuentas con el prefijo de la liquidación de esa política.")
       + tarjetaParam("Actividad cultural", ["cultural"], camposParam(
         campo("cultural.valorCarton", p.cultural.valorCarton, { titulo: "Valor por cartón", unidad: "pesos", ayuda: "Pesos por cartón" }),
         campo("cultural.mes", p.cultural.mes, { titulo: "Mes cultural", ayuda: "Número de mes, 12 es diciembre" })
@@ -924,10 +1117,19 @@ function htmlEscenarios(p) {
         <button type="button" class="boton" data-ir-panel="escenarios">Ir a Comparación de escenarios</button>
       </div>`);
   }
+  const metaYEjec = p.escenarios?.misionMetaYEjecucion || {};
   return tarjetaParam("Escenario: Misión internacional al % de lo producido", ["escenarios.misionInternacional"], camposParam(
     campo("escenarios.misionInternacional.factor", mision.factor, { titulo: "Misión que cuenta en la política nueva", unidad: "porcentaje", ayuda: "Porcentaje de lo producido en Misión por cada comercial que entra a ventas de la política nueva en el escenario (p. ej. 10 %)" }),
     `<div class="campo-param campo-param--calculo"><span class="campo-param__etiqueta">Aplica a</span><span class="caja-campo"><input class="calculado campo-calculado" readonly value="${mision.aplicaA === "politicaNueva" ? "Solo política nueva" : escaparHtml(mision.aplicaA || "")}" aria-label="Aplica a"></span><small class="ayuda-campo">El esquema anterior (unidades × valor por misión) no cambia</small></div>`
-  ), "La liquidación oficial sigue con Misión al 100 % de lo producido. Este valor solo se usa en la comparación.");
+  ), "La liquidación oficial sigue con Misión al 100 % de lo producido. Este valor solo se usa en la comparación.")
+    + tarjetaParam("Escenario B: Misión al % en meta y ejecución", ["escenarios.misionMetaYEjecucion"], camposParam(
+      campo("escenarios.misionMetaYEjecucion.factorEjecucion", metaYEjec.factorEjecucion, { titulo: "Factor sobre la ejecución", unidad: "porcentaje", ayuda: "Porcentaje de lo producido en Misión que entra a la política nueva en el escenario B" }),
+      campo("escenarios.misionMetaYEjecucion.factorMeta", metaYEjec.factorMeta, { titulo: "Factor sobre la meta", unidad: "porcentaje", ayuda: "Escala la meta de Misión del mes de cada comercial en la copia de parámetros" }),
+      `<label class="campo-param"><span class="campo-param__etiqueta">Escalar meta del director</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="escenarios.misionMetaYEjecucion.aplicaMetaDirector" data-tipo="booleano" aria-label="Escalar meta del director en escenario B">
+        <option value="false" ${metaYEjec.aplicaMetaDirector ? "" : "selected"}>No (pendiente de confirmar)</option>
+        <option value="true" ${metaYEjec.aplicaMetaDirector ? "selected" : ""}>Sí</option>
+      </select></span><small class="ayuda-campo">Por defecto no se escala hasta confirmación</small></label>`
+    ), "Solo comparación. No cambia la liquidación oficial ni el esquema anterior.");
 }
 
 /** Escribe un valor en el objeto siguiendo una ruta como "pesos.ventas". Crea objetos intermedios si faltan. */
@@ -942,6 +1144,13 @@ function asignarRuta(ruta, valor) {
     actual = actual[clave];
   }
   actual[partes[partes.length - 1]] = valor;
+}
+
+/** Actualiza una ruta desde otras pestañas (p. ej. Control › Supuestos) y avisa a la liquidación. */
+export function actualizarRuta(ruta, valor, { evento = true } = {}) {
+  asignarRuta(ruta, valor);
+  avisarCambiosSinGuardar();
+  if (evento) document.dispatchEvent(new Event("liquidacion-actualizada"));
 }
 
 function refrescarCalculados(contenedor) {
@@ -1055,15 +1264,15 @@ export function iniciarFormularioParametros(contenedor) {
     const campo = evento.target;
     if (!campo.dataset || !campo.dataset.ruta) return;
     if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100" || campo.dataset.ruta === "director.regla100BaseSocial"
-      || campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado") return;
+      || campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado"
+      || campo.dataset.ruta === "anticipos.politicaAnterior" || campo.dataset.ruta === "anticipos.politicaNueva"
+      || campo.dataset.ruta === "escenarios.misionMetaYEjecucion.aplicaMetaDirector") return;
     if (campo.type === "checkbox") asignarRuta(campo.dataset.ruta, campo.checked);
     else if (campo.dataset.tipo === "texto") asignarRuta(campo.dataset.ruta, campo.value);
     else if (campo.dataset.tipo === "lista-meses") {
       const lista = String(campo.value || "").split(",").map(normalizarMes).filter(Boolean);
       asignarRuta(campo.dataset.ruta, lista);
-      asegurarPeriodo(parametrosActuales);
-      asegurarDirectorPorMes(parametrosActuales);
-      asegurarAnterior(parametrosActuales);
+      asegurarTodo(parametrosActuales);
       if (!parametrosActuales.periodo.meses.includes(mesMetas)) mesMetas = mesInicial(parametrosActuales);
     }
     else if (campo.dataset.escala) {
@@ -1099,6 +1308,16 @@ export function iniciarFormularioParametros(contenedor) {
     }
     if (campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado") {
       asignarRuta(campo.dataset.ruta, campo.value === "todas" ? "todas" : "cancelada");
+      avisarCambiosSinGuardar();
+      document.dispatchEvent(new Event("liquidacion-actualizada"));
+    }
+    if (campo.dataset.ruta === "anticipos.politicaAnterior" || campo.dataset.ruta === "anticipos.politicaNueva") {
+      asignarRuta(campo.dataset.ruta, campo.value === "excluir" ? "excluir" : "incluir");
+      avisarCambiosSinGuardar();
+      document.dispatchEvent(new Event("liquidacion-actualizada"));
+    }
+    if (campo.dataset.ruta === "escenarios.misionMetaYEjecucion.aplicaMetaDirector") {
+      asignarRuta(campo.dataset.ruta, campo.value === "true");
       avisarCambiosSinGuardar();
       document.dispatchEvent(new Event("liquidacion-actualizada"));
     }
@@ -1153,9 +1372,7 @@ export function iniciarFormularioParametros(contenedor) {
       }
       const nuevo = `${anio}-${String(numeroMes).padStart(2, "0")}`;
       asignarRuta("periodo.meses", [...meses, nuevo]);
-      asegurarPeriodo(parametrosActuales);
-      asegurarDirectorPorMes(parametrosActuales);
-      asegurarAnterior(parametrosActuales);
+      asegurarTodo(parametrosActuales);
       mesMetas = nuevo;
       pintar(`Mes agregado al período: ${nuevo}. Sin guardar.`);
       avisarCambiosSinGuardar();

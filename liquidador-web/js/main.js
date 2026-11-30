@@ -3,11 +3,18 @@
  * La pestaña de parámetros se llena desde parametros.js.
  */
 
-import { iniciarCarga, obtenerEventos, obtenerFacturacion } from "./carga.js";
+import { iniciarCarga, obtenerEventos, obtenerFacturacion, obtenerProduccionDetalle } from "./carga.js";
 import { iniciarFormularioParametros, obtenerParametros } from "./parametros.js";
 import { cargarEncabezadosLocales } from "./encabezados.js";
 import { pintarVistas } from "./vistas.js?v=20261123h";
 import { iniciarUiTablas } from "./ui_tablas.js";
+import {
+  claseBadgeEstado,
+  etiquetaEstado,
+  resumenDatosParaHuella,
+  sincronizarRevisionMes,
+} from "./revision.js";
+import { avisoBreve } from "./utilidades.js";
 
 const pasos = [...document.querySelectorAll(".riel__paso")];
 const HASH = {
@@ -17,11 +24,12 @@ const HASH = {
   detalle: "ficha",
   btl: "btl",
   director: "director",
+  control: "control",
   exportar: "exportar",
   escenarios: "escenarios",
 };
 const DESDE_HASH = Object.fromEntries(Object.entries(HASH).map(([panel, hash]) => [hash, panel]));
-const REQUIERE_FACTURACION = new Set(["equipo", "detalle", "btl", "director", "exportar", "escenarios"]);
+const REQUIERE_FACTURACION = new Set(["equipo", "detalle", "btl", "director", "control", "exportar", "escenarios"]);
 
 function hayFacturacion() {
   return obtenerFacturacion().length > 0;
@@ -141,16 +149,51 @@ function llenarMeses() {
   if ([...select.options].some((opcion) => opcion.value === actual)) select.value = actual;
 }
 
+function mesBarra() {
+  return document.querySelector("#mes-carga")?.value || obtenerParametros().periodo?.meses?.[0] || "";
+}
+
+function pintarBadgeRevision() {
+  const badge = document.querySelector("#badge-revision");
+  if (!badge) return;
+  const mes = mesBarra();
+  const parametros = obtenerParametros();
+  const resumen = resumenDatosParaHuella({
+    filas: obtenerFacturacion(),
+    eventos: obtenerEventos(),
+    filasProduccionDetalle: obtenerProduccionDetalle(),
+    mes,
+  });
+  const { degradado, motivo, revision } = sincronizarRevisionMes(mes, resumen);
+  if (degradado && motivo) avisoBreve(motivo, "aviso");
+  const etiqueta = etiquetaEstado(revision.estado, parametros);
+  badge.textContent = etiqueta;
+  badge.className = `badge ${claseBadgeEstado(revision.estado)} badge-revision`;
+  badge.title = revision.revisor
+    ? `Estado: ${etiqueta} · Revisor: ${revision.revisor}`
+    : "Estado de la liquidación · abrir Control";
+  badge.setAttribute("aria-label", `Estado de revisión: ${etiqueta}. Abrir Control`);
+}
+
+document.querySelector("#badge-revision")?.addEventListener("click", () => {
+  mostrarPanel("control", { foco: true });
+});
+
 llenarMeses();
 iniciarCarga(document.querySelector("#panel-cargar"));
 iniciarFormularioParametros(document.querySelector("#panel-parametros"));
+pintarBadgeRevision();
 pintarVistas();
 actualizarPasos();
 iniciarUiTablas();
 document.addEventListener("liquidacion-actualizada", () => {
   llenarMeses();
+  pintarBadgeRevision();
   pintarVistas();
   actualizarPasos();
+});
+document.querySelector("#mes-carga")?.addEventListener("change", () => {
+  pintarBadgeRevision();
 });
 // Encabezados (datos personales locales). Con Live Server se leen de datos/encabezados_comerciales.json; si no, botón en Cargar.
 cargarEncabezadosLocales();

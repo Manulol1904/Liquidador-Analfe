@@ -56,6 +56,8 @@ function archivosJs(dir, base = dir) {
       salida.push(...archivosJs(absoluto, base));
       continue;
     }
+    // equipo.js es local/gitignored (datos personales); el empaquetado usa equipo_vacio.js.
+    if (nombre === "equipo.js") continue;
     if (nombre.endsWith(".js")) salida.push(absoluto);
   }
   return salida;

@@ -37,6 +37,7 @@
           <!-- Las opciones salen de Parámetros › Período (periodo.meses); las llena js/main.js. -->
         </select>
       </label>
+      <button type="button" id="badge-revision" class="badge badge--aviso badge-revision" title="Estado de la liquidación del mes" aria-label="Estado de revisión: Borrador. Abrir Control">Borrador</button>
       <p class="chip-simulacion">Simulación. No es un pago oficial</p>
       <p id="aviso-cambios" class="badge badge--aviso" hidden>Cambios sin guardar</p>
       <button type="button" class="boton boton-densidad" id="btn-densidad">Compacto</button>
@@ -49,8 +50,9 @@
       <a class="riel__paso" id="paso-detalle" href="#ficha" data-panel="detalle"><span class="riel__circulo">4</span><span class="riel__corto">Ficha</span><span class="riel__largo">Ficha por comercial</span><span class="riel__punto" hidden></span></a>
       <a class="riel__paso" id="paso-btl" href="#btl" data-panel="btl"><span class="riel__circulo">5</span><span class="riel__corto">BTL</span><span class="riel__largo">BTL</span><span class="riel__punto" hidden></span></a>
       <a class="riel__paso" id="paso-director" href="#director" data-panel="director"><span class="riel__circulo">6</span><span class="riel__corto">Director</span><span class="riel__largo">Director</span><span class="riel__punto" hidden></span></a>
-      <a class="riel__paso" id="paso-exportar" href="#exportar" data-panel="exportar"><span class="riel__circulo">7</span><span class="riel__corto">Exportar</span><span class="riel__largo">Exportar</span><span class="riel__punto" hidden></span></a>
-      <a class="riel__paso riel__paso--protegido" id="paso-escenarios" href="#escenarios" data-panel="escenarios" title="Protegido con clave"><span class="riel__circulo">8</span><span class="riel__corto">Escen.</span><span class="riel__largo">Comparación de escenarios</span><span class="riel__candado" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span class="riel__punto" hidden></span></a>
+      <a class="riel__paso" id="paso-control" href="#control" data-panel="control"><span class="riel__circulo">7</span><span class="riel__corto">Control</span><span class="riel__largo">Control</span><span class="riel__punto" hidden></span></a>
+      <a class="riel__paso" id="paso-exportar" href="#exportar" data-panel="exportar"><span class="riel__circulo">8</span><span class="riel__corto">Exportar</span><span class="riel__largo">Exportar</span><span class="riel__punto" hidden></span></a>
+      <a class="riel__paso riel__paso--protegido" id="paso-escenarios" href="#escenarios" data-panel="escenarios" title="Protegido con clave"><span class="riel__circulo">9</span><span class="riel__corto">Escen.</span><span class="riel__largo">Comparación de escenarios</span><span class="riel__candado" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span class="riel__punto" hidden></span></a>
       <button type="button" class="riel__plegar" id="plegar-riel" aria-label="Contraer el menú">«</button>
     </nav>
 
@@ -61,6 +63,7 @@
       <section id="panel-detalle" class="panel" hidden></section>
       <section id="panel-btl" class="panel" hidden></section>
       <section id="panel-director" class="panel" hidden></section>
+      <section id="panel-control" class="panel" hidden></section>
       <section id="panel-exportar" class="panel" hidden></section>
       <section id="panel-escenarios" class="panel" hidden></section>
     </main>

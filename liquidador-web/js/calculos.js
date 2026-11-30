@@ -212,6 +212,17 @@ export function esCuentaAnticipo(cuenta, parametros) {
   return prefijo.length > 0 && codigo.startsWith(prefijo);
 }
 
+/**
+ * ¿Esta fila cuenta según el selector de anticipos?
+ * politica: "anterior" | "nueva". Default incluir (comportamiento histórico).
+ * Filas que no son anticipo siempre pasan.
+ */
+export function cuentaFilaAnticipo(fila, parametros, politica) {
+  if (!esCuentaAnticipo(fila?.cuenta, parametros)) return true;
+  const clave = politica === "nueva" ? "politicaNueva" : "politicaAnterior";
+  return parametros?.anticipos?.[clave] !== "excluir";
+}
+
 /** Estado ANULADA (u similar): nunca entra a liquidación. */
 function esAnulada(fila) {
   return texto(fila?.estado).includes("anulad");
@@ -329,21 +340,24 @@ export function cuentaEnProduccionAnterior(fila, parametros) {
  * Estado de facturas: anterior.facturasEstado. BTL/bolos y cultural no entran.
  */
 export function produccionAnterior(filas, comercial, mes, parametros) {
-  const lineas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila) && mismaPersona(fila.asesor, comercial)
+  const candidatas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila) && mismaPersona(fila.asesor, comercial)
     && cuentaEstadoFacturaAnterior(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
     && cuentaEnProduccionAnterior(fila, parametros));
+  const lineasSinAnticipos = candidatas.filter((fila) => !esCuentaAnticipo(fila.cuenta, parametros));
+  const lineas = candidatas.filter((fila) => cuentaFilaAnticipo(fila, parametros, "anterior"));
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
   const mision = misionEsquemaAnterior(filas, comercial, mes, parametros);
   const base = sumar(lineas);
+  const baseSin = sumar(lineasSinAnticipos);
   return {
     produccion: base + mision.valor,
-    produccionSinAnticipos: base + mision.valor,
+    produccionSinAnticipos: baseSin + mision.valor,
     produccionBase: base,
-    produccionBaseSinAnticipos: base,
+    produccionBaseSinAnticipos: baseSin,
     mision,
     lineas,
-    lineasSinAnticipos: lineas,
+    lineasSinAnticipos,
   };
 }
 
@@ -391,10 +405,12 @@ export function misionEsquemaAnteriorEquipo(filas, mes, parametros) {
  * Total ejemplo: $244.256.640. Sin BTL.
  */
 export function produccionTotalMes(filas, mes, parametros) {
-  const lineasTodas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila)
+  const candidatas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila)
     && cuentaEstadoFacturaAnterior(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
     && cuentaEnProduccionAnteriorDirector(fila, parametros));
+  const lineasTodas = candidatas.filter((fila) => cuentaFilaAnticipo(fila, parametros, "anterior"));
+  const lineasConAnticipos = candidatas;
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
   const mision = misionEsquemaAnteriorEquipo(filas, mes, parametros);
   const grupos = new Map();
@@ -407,10 +423,11 @@ export function produccionTotalMes(filas, mes, parametros) {
   });
   const baseFacturacion = sumar(lineasTodas);
   const total = baseFacturacion + mision.valor;
+  const totalConAnticipos = sumar(lineasConAnticipos) + mision.valor;
   return {
     base: total,
     baseFacturacion,
-    baseConAnticipos: total,
+    baseConAnticipos: totalConAnticipos,
     mision,
     lineas: lineasTodas,
     lineasTodas,
@@ -752,9 +769,11 @@ function puntosInnovacion(comercial, parametros) {
  * Si la fila trae fecha, solo cuenta las del mes; si no trae fecha, cuenta todas.
  */
 export function produccionMisionNueva(filasProduccion, comercial, mes, parametros) {
+  const soloCuentan = parametros?.correccionesPropuestas?.misionNuevaSoloCuentan === true;
   const lineas = (filasProduccion || []).filter((fila) => {
     if (asesorVacio(fila) || !mismaPersona(fila.asesor, comercial)) return false;
     if (clasificarProducto(fila.grupo, fila.cuenta, parametros) !== "mision") return false;
+    if (soloCuentan && !esCancelada(fila, parametros)) return false;
     if (fila.fecha instanceof Date) return fechaEnMes(fila.fecha, mes);
     return true;
   });
@@ -806,7 +825,8 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
   const elegibles = filas.filter((fila) => !asesorVacio(fila)
     && mismaPersona(fila.asesor, comercial)
     && esRecaudo(fila, mes, parametros)
-    && sirveParaPoliticaNueva(fila));
+    && sirveParaPoliticaNueva(fila)
+    && cuentaFilaAnticipo(fila, parametros, "nueva"));
   const ventas = { eduAt: 0, mision: 0, congreso: 0, cultural: 0, pasantia: 0, patrocinio: 0 };
   const facturasMision = new Set();
   let eduReconocida = 0;
@@ -1045,6 +1065,7 @@ export function ventaEduAtReconocida(filas, mes, parametros, margenes, facturaAE
   const mapaFacturas = facturaAEvento || new Map();
   for (const fila of filas || []) {
     if (asesorVacio(fila) || !esRecaudo(fila, mes, parametros)) continue;
+    if (!cuentaFilaAnticipo(fila, parametros, "nueva")) continue;
     if (predicadoAsesor && !predicadoAsesor(fila.asesor)) continue;
     if (clasificarProducto(fila.grupo, fila.cuenta, parametros) !== "eduAt") continue;
     const { factor } = factorDeEdu(fila, mapaMargenes, mapaFacturas, parametros);

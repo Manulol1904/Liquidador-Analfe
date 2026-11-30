@@ -10,6 +10,7 @@ import { encabezadoDirector } from "./encabezados.js";
 import { obtenerParametros } from "./parametros.js";
 import { obtenerFacturacion } from "./carga.js";
 import { recurso } from "./recursos.js";
+import { textoEncabezadoRevision } from "./revision.js";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const NUMEROS = ["cero", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce"];
@@ -318,6 +319,13 @@ export async function libroDirector(datos, { clave, plantilla, textos, mapeo, JS
     }
   });
   ajustesDirectorV19(lib, datos);
+  const textoRev = textoEncabezadoRevision(obtenerParametros(), datos.mes || mesVisible(), { individual: false });
+  const hojaRev = lib.hojas["Supuestos y pendientes"] ? "Supuestos y pendientes" : (lib.hojas.Liquidación ? "Liquidación" : null);
+  if (hojaRev) {
+    const ref = hojaRev === "Supuestos y pendientes" ? "A1" : "A2";
+    const previo = M.leerCelda(lib, hojaRev, ref);
+    M.escribirCelda(lib, hojaRev, ref, previo && String(previo).trim() ? `${textoRev} · ${previo}` : textoRev, { sobreFormula: true });
+  }
   if (clave) await M.proteger(lib, clave);
   return M.guardar(lib);
 }

@@ -7,11 +7,16 @@ import { encabezadoDe } from "./encabezados.js";
 import { normalizar, obtenerControlHoja4, obtenerEventos, obtenerEventosProduccion, obtenerFacturacion, obtenerFacturaAEvento, obtenerProduccionDetalle, obtenerBtlEventos, textoClave } from "./carga.js";
 import { obtenerEventosBtlImportados } from "./btlArchivos.js";
 import { comisionBtlAnterior, describirTramo, detalleBtlAnteriorEvento, liquidarMes } from "./calculos.js";
-import { exportarJson, importarJson, obtenerParametros } from "./parametros.js";
+import { actualizarRuta, exportarJson, importarJson, obtenerParametros } from "./parametros.js";
 import { exportarResultado } from "./exportar.js";
 import { descargarExcelComercial, descargarTodosZip, elegirPlantilla } from "./exportarIndividual.js?v=20261123d";
 import { descargarExcelDirector } from "./exportarDirector.js";
 import { pintarEscenarios } from "./vista_escenarios.js";
+import { pintarControl } from "./vista_control.js";
+import { filaTransicion, tablaTransicion } from "./transicion_vista.js";
+import { clasificarPago } from "./control_pago.js";
+import { estaDesbloqueado } from "./candado.js";
+import { claseBadgeEstado, etiquetaEstado, revisionDelMes } from "./revision.js";
 import { avisarCambiosSinGuardar, avisoBreve, escaparHtml, formatoMiles, nombreEsquema, nombreVisible, numeroPesos, plural, porcentaje as porcentajeTexto } from "./utilidades.js";
 
 const condicionesEvento = new Map();
@@ -593,11 +598,15 @@ function bloqueProducto(titulo, cuerpo, atenuado) {
 }
 
 function fichaTransicion(resultado) {
+  const parametros = obtenerParametros();
+  const fila = filaTransicion({ nombre: resultado.nombre, resultado, parametros, mes: mesActual(), rol: "comercial" });
   const diferencia = resultado.diferencia;
   const clase = diferencia === null ? "" : diferencia < 0 ? "diferencia--negativa" : "diferencia--positiva";
   const basico = resultado.comercial.basico;
   const conTransicion = basico === null || resultado.transicion.pagada === null ? null : basico + resultado.transicion.pagada;
   const paga = resultado.transicion.esquema === "nueva" || resultado.transicion.esquema === "anterior";
+  const numeralCls = fila.numeralVacio ? "campo-editable" : "campo-editable";
+  const numeralVal = parametros.textosPolitica?.transicion?.numeral || "";
   return `
     <article class="tarjeta">
       <h2>3. Comparativo y transición ${paga ? '<span class="badge badge--paga">Paga</span>' : ""}</h2>
@@ -606,10 +615,79 @@ function fichaTransicion(resultado) {
         <li><span>Política nueva, sin BTL</span><span class="dinero">${moneda(resultado.pagoNuevo)}</span></li>
         <li><span>Diferencia (nueva − anterior)</span><span class="dinero diferencia ${clase}">${dineroFirmado(diferencia)}</span></li>
         <li><span>Se paga</span><span>${resultado.transicion.esquema === "pendiente" ? "Pendiente" : `<span class="badge badge--paga">${escaparHtml(nombreEsquema(resultado.transicion.esquema))}</span>`} <strong class="dinero">${moneda(resultado.transicion.pagada)}</strong></span></li>
+        <li class="control-pago-ficha" data-nombre="${escaparHtml(resultado.nombre)}"><span>Pagable ya / pendiente</span><span class="ayuda-campo">Ver Equipo › Se puede pagar ya (propuesta de presentación)</span></li>
+        <li><span>Por qué</span><span>${escaparHtml(fila.porQue)}</span></li>
+        <li><span>Regla (numeral)</span><span><input class="entrada ${numeralCls}" type="text" data-ruta="textosPolitica.transicion.numeral" data-tipo="texto" value="${escaparHtml(numeralVal)}" placeholder="Numeral por confirmar" aria-label="Numeral de la regla de transición"></span></li>
+        <li><span>Periodo</span><span>${fila.enPeriodo ? "Dentro de la transición" : "Fuera de la transición"} · BTL anterior ${parametros.anterior?.btlEntraTransicion ? "entra" : "no entra"} a la comparación</span></li>
         <li><span>Básico contractual</span><span class="dinero">${moneda(basico)}</span></li>
         <li><span>Básico + transición</span><span class="dinero">${moneda(conTransicion)}</span></li>
       </ul>
     </article>`;
+}
+
+/** Tabla consolidada de transición (Equipo). */
+function htmlTablaTransicionEquipo(liquidacion) {
+  const parametros = obtenerParametros();
+  const datos = tablaTransicion(liquidacion, parametros, mesActual());
+  const numeralVal = parametros.textosPolitica?.transicion?.numeral || "";
+  const filas = datos.filas.map((fila) => `
+    <tr class="${fila.rol === "director" ? "fila-director" : ""}">
+      <td>${escaparHtml(fila.nombre)}</td>
+      <td class="dinero">${moneda(fila.pagoAnterior)}</td>
+      <td class="dinero">${moneda(fila.pagoNuevo)}</td>
+      <td>${escaparHtml(fila.esquemaTexto)}</td>
+      <td class="dinero"><strong>${moneda(fila.pagada)}</strong></td>
+      <td>${escaparHtml(fila.porQue)}</td>
+    </tr>`).join("");
+  return `
+    <article class="tarjeta equipo-transicion" id="equipo-transicion">
+      <div class="titulo-con-accion">
+        <div>
+          <h2>Transición visible</h2>
+          <p>${escaparHtml(datos.etiqueta)} · Periodo ${escaparHtml(datos.desde)}–${escaparHtml(datos.hasta)}:
+            ${datos.enPeriodo ? "<strong>mes dentro de la transición</strong>" : "<strong>mes fuera de la transición</strong>"}.
+            BTL del esquema anterior ${datos.btlEntraTransicion ? "sí entra" : "<strong>no entra</strong>"} a la comparación
+            (<code>anterior.btlEntraTransicion</code>).
+          </p>
+        </div>
+      </div>
+      <p class="ayuda-campo">Regla:
+        <input class="entrada campo-editable" type="text" data-ruta="textosPolitica.transicion.numeral" data-tipo="texto"
+          value="${escaparHtml(numeralVal)}" placeholder="Numeral por confirmar" aria-label="Numeral de la regla de transición"
+          style="max-width:14rem">
+        <span class="badge ${datos.regla.numeralVacio ? "badge--aviso" : "badge--neutro"}">${escaparHtml(datos.regla.numeral)}</span>
+        — ${escaparHtml(datos.regla.texto)}
+      </p>
+      <div class="ranking-scroll">
+        <table class="tabla tabla-fija tabla-transicion">
+          <thead>
+            <tr>
+              <th>Persona</th>
+              <th>Pago política anterior</th>
+              <th>Pago política nueva</th>
+              <th>Esquema pagado</th>
+              <th>Valor pagado</th>
+              <th>Por qué</th>
+            </tr>
+          </thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </div>
+    </article>`;
+}
+
+function enlazarNumeralTransicion(raiz) {
+  raiz.querySelectorAll('[data-ruta="textosPolitica.transicion.numeral"]').forEach((campo) => {
+    campo.addEventListener("change", () => {
+      actualizarRuta(campo.dataset.ruta, campo.value, { evento: false });
+      const badge = campo.parentElement?.querySelector(".badge");
+      const vacio = !String(campo.value || "").trim();
+      if (badge) {
+        badge.className = `badge ${vacio ? "badge--aviso" : "badge--neutro"}`;
+        badge.textContent = vacio ? "Numeral por confirmar" : campo.value.trim();
+      }
+    });
+  });
 }
 
 function parConcepto(nombre, valor) {
@@ -2004,18 +2082,24 @@ function cuerpoAnteriorPantalla(resultado) {
 }
 
 function listaTransicionPantalla(resultado) {
-  const transicion = obtenerParametros().transicion || {};
+  const parametros = obtenerParametros();
+  const transicion = parametros.transicion || {};
+  const fila = filaTransicion({ nombre: resultado.nombre, resultado, parametros, mes: mesActual(), rol: "comercial" });
   const clase = resultado.diferencia === null ? "" : resultado.diferencia < 0 ? "diferencia--negativa" : "diferencia--positiva";
   const basico = resultado.comercial.basico;
   const conTransicion = basico === null || resultado.transicion.pagada === null ? null : basico + resultado.transicion.pagada;
   const conAjuste = basico === null || resultado.pagoAjustado === null ? null : basico + resultado.pagoAjustado;
+  const numeralVal = parametros.textosPolitica?.transicion?.numeral || "";
   return `
     <ul class="lista-concepto">
       <li><span>Comisión anterior</span><span class="dinero">${moneda(resultado.pagoAnterior)}</span></li>
       <li><span>Política nueva, sin BTL</span><span class="dinero">${moneda(resultado.pagoNuevo)}</span></li>
       <li><span>Diferencia (nueva − anterior)</span><span class="dinero diferencia ${clase}">${dineroFirmado(resultado.diferencia)}</span></li>
-      <li><span>Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}</span><span>el mayor de los dos</span></li>
+      <li><span>Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}</span><span>${fila.enPeriodo ? "el mayor de los dos" : "fuera del periodo → política nueva"}</span></li>
       <li><span>Se paga (antes de ajuste)</span><span>${resultado.transicion.esquema === "pendiente" ? "Pendiente" : `<span class="badge badge--paga">${escaparHtml(nombreEsquema(resultado.transicion.esquema))}</span>`} <strong class="dinero">${moneda(resultado.transicion.pagada)}</strong></span></li>
+      <li><span>Por qué</span><span>${escaparHtml(fila.porQue)}</span></li>
+      <li><span>Regla (numeral)</span><span><input class="entrada campo-editable" type="text" data-ruta="textosPolitica.transicion.numeral" data-tipo="texto" value="${escaparHtml(numeralVal)}" placeholder="Numeral por confirmar" aria-label="Numeral de la regla de transición"> <span class="badge ${fila.numeralVacio ? "badge--aviso" : "badge--neutro"}">${escaparHtml(fila.reglaNumeral)}</span></span></li>
+      <li><span>BTL anterior en transición</span><span>${parametros.anterior?.btlEntraTransicion ? "Sí entra" : "No entra (informativo)"}</span></li>
       <li><span>Ajuste / reliquidación</span><span class="dinero">${dineroFirmado(resultado.ajuste?.valor)}</span></li>
       <li><span>Se paga (con ajuste)</span><span class="dinero"><strong>${moneda(resultado.pagoAjustado)}</strong></span></li>
       <li><span>Básico contractual</span><span class="dinero">${moneda(basico)}</span></li>
@@ -2608,10 +2692,71 @@ function htmlFicha(resultado, activa) {
     </section>`;
 }
 
+/** Resumen oficial sin escenarios (Pieza 3 · Equipo). */
+function htmlResumenOficialEquipo(liquidacion) {
+  const resultados = liquidacion.resultados || [];
+  const director = liquidacion.director || {};
+  const filas = resultados.map((r) => `
+    <tr>
+      <td>${escaparHtml(r.nombre)}</td>
+      <td class="dinero">${moneda(r.pagoAnterior)}</td>
+      <td class="dinero">${moneda(r.pagoNuevo)}</td>
+      <td>${escaparHtml(nombreEsquema(r.transicion?.esquema || ""))} <strong class="dinero">${moneda(r.pagoAjustado ?? r.transicion?.pagada)}</strong></td>
+    </tr>`).join("");
+  const pagoDir = director.pagoAjustado ?? director.transicion?.pagada;
+  const avisoEsc = estaDesbloqueado()
+    ? `<p class="ayuda-campo"><a href="#escenarios" data-ir-panel="escenarios">Ver escenarios A y B en Comparación de escenarios</a></p>`
+    : `<p class="ayuda-campo"><span class="badge badge--aviso">Escenarios protegidos</span> — desbloquea la pestaña Escenarios para ver el impacto de Misión al 10 %.</p>`;
+  return `
+    <article class="tarjeta" id="equipo-resumen-oficial">
+      <h2>Resumen oficial (sin escenarios)</h2>
+      <p class="ayuda-campo">Simulación. No es un pago oficial. Anterior · nueva · lo que rige la transición.</p>
+      ${avisoEsc}
+      <div class="ranking-scroll">
+        <table class="tabla tabla-fija">
+          <thead><tr><th>Persona</th><th>Política anterior</th><th>Política nueva</th><th>Oficial a pagar</th></tr></thead>
+          <tbody>
+            ${filas}
+            <tr class="fila-director"><td>Director</td><td class="dinero">${moneda(director.pagoAnterior)}</td><td class="dinero">${moneda(director.elegido?.pago)}</td><td>${escaparHtml(nombreEsquema(director.transicion?.esquema || ""))} <strong class="dinero">${moneda(pagoDir)}</strong></td></tr>
+          </tbody>
+          <tfoot><tr class="fila-total"><td>Total</td><td class="dinero">${moneda(sumaNumeros(resultados, (i) => i.pagoAnterior) + (Number(director.pagoAnterior) || 0))}</td><td class="dinero">${moneda(sumaNumeros(resultados, (i) => i.pagoNuevo) + (Number(director.elegido?.pago) || 0))}</td><td class="dinero">${moneda(sumaNumeros(resultados, (i) => i.pagoAjustado ?? i.transicion?.pagada) + (Number(pagoDir) || 0))}</td></tr></tfoot>
+        </table>
+      </div>
+    </article>`;
+}
+
+function htmlControlPagoEquipo(liquidacion, entradas) {
+  const control = clasificarPago(liquidacion, obtenerParametros(), entradas);
+  const filas = control.personas.map((p) => `
+    <tr class="${p.rol === "director" ? "fila-director" : ""}">
+      <td>${escaparHtml(p.nombre)}</td>
+      <td class="dinero">${moneda(p.oficial)}</td>
+      <td class="dinero">${moneda(p.noControvertido)}</td>
+      <td class="dinero">${moneda(p.sujetoADefinicion)}</td>
+      <td>${(p.motivos || []).map((m) => `<span class="badge badge--aviso" title="${escaparHtml(m.quienDecide)}">${escaparHtml(m.codigo)}</span>`).join(" ") || "—"}</td>
+    </tr>`).join("");
+  return `
+    <div class="kpis kpis--dos control-pago-kpis">
+      <article class="tarjeta kpi kpi--exito"><p class="kpi__etiqueta">Se puede pagar ya</p><p class="kpi__valor">${moneda(control.total.noControvertido)}</p><p class="kpi__etiqueta">No controvertido (propuesta)</p></article>
+      <article class="tarjeta kpi kpi--aviso"><p class="kpi__etiqueta">Pendiente de definición</p><p class="kpi__valor">${moneda(control.total.sujetoADefinicion)}</p><p class="kpi__etiqueta">Oficial − no controvertido</p></article>
+    </div>
+    <p class="ayuda-campo">${escaparHtml(control.etiqueta)}</p>
+    <details class="control-pago-detalle">
+      <summary>Desglose por persona</summary>
+      <div class="ranking-scroll">
+        <table class="tabla tabla-fija">
+          <thead><tr><th>Persona</th><th>Oficial</th><th>Se puede pagar ya</th><th>Sujeto a definición</th><th>Motivos</th></tr></thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </div>
+    </details>`;
+}
+
 function pintarEquipo(liquidacion) {
   const panel = document.querySelector("#panel-equipo");
   const resultados = [...liquidacion.resultados].sort(compararEquipo);
   const parametros = obtenerParametros();
+  const entradas = entradasMes();
   const transicion = parametros.transicion || {};
   const totalPagar = sumaNumeros(resultados, (item) => item.pagoAjustado ?? item.transicion.pagada);
   const paganNueva = resultados.filter((item) => item.transicion.esquema === "nueva").length;
@@ -2661,11 +2806,13 @@ function pintarEquipo(liquidacion) {
   const resumenGrafico = paganNueva === 0
     ? `Ninguno paga con la política nueva. ${paganAnterior} pagan con el esquema anterior.`
     : `${paganNueva} pagan con la política nueva y ${paganAnterior} con el esquema anterior.`;
+  const rev = revisionDelMes(parametros, mesActual());
+  const badgeRev = `<span class="badge ${claseBadgeEstado(rev.estado)}" title="Estado de revisión">${escaparHtml(etiquetaEstado(rev.estado, parametros))}</span>`;
   panel.innerHTML = `
     <div class="titulo-con-accion">
       <div>
-        <h2 class="titulo-pagina">Resultados del equipo · ${escaparHtml(mesTitulo(mesActual()))}</h2>
-        <p>${escaparHtml(plural(resultados.length, "comercial", "comerciales"))} · transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
+        <h2 class="titulo-pagina">Resultados del equipo · ${escaparHtml(mesTitulo(mesActual()))} ${badgeRev}</h2>
+        <p>${escaparHtml(plural(resultados.length, "comercial", "comerciales"))} · transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas. · <a href="#control" data-ir-panel="control">Ver supuestos y pendientes</a></p>
       </div>
       <button type="button" class="boton" id="btn-exportar-resultado">Exportar resultado a Excel</button>
     </div>
@@ -2676,6 +2823,9 @@ function pintarEquipo(liquidacion) {
       <article class="tarjeta kpi"><p class="kpi__etiqueta">Score promedio</p><p class="kpi__valor">${promedio === null ? "Pendiente" : decimal(promedio, 2)}</p><p class="kpi__etiqueta">Mínimo para pagar: ${escaparHtml(parametros.curva.minimo)}</p></article>
       <article class="tarjeta kpi"><p class="kpi__etiqueta">Director</p><p class="kpi__valor">${moneda(director.pagoAjustado ?? pagoDirector)}</p><p class="kpi__etiqueta">${escaparHtml(nombreEsquema(esquemaDirector || ""))}${director.elegido?.score !== undefined ? ` · score ${escaparHtml(decimal(director.elegido.score, 2))}` : ""}</p></article>
     </div>
+    ${htmlControlPagoEquipo(liquidacion, entradas)}
+    ${htmlResumenOficialEquipo(liquidacion)}
+    ${htmlTablaTransicionEquipo(liquidacion)}
     <div class="equipo-cuerpo">
       <article class="tarjeta equipo-grafico">
         <h2>Nueva contra anterior</h2>
@@ -2698,6 +2848,13 @@ function pintarEquipo(liquidacion) {
       </article>
     </div>`;
   panel.querySelector("#btn-exportar-resultado").addEventListener("click", () => exportarResultado(liquidacion, mesActual()));
+  panel.querySelectorAll("[data-ir-panel]").forEach((enlace) => {
+    enlace.addEventListener("click", (evento) => {
+      evento.preventDefault();
+      document.dispatchEvent(new CustomEvent("mostrar-panel", { detail: enlace.dataset.irPanel }));
+    });
+  });
+  enlazarNumeralTransicion(panel);
   panel.querySelectorAll("[data-orden]").forEach((cabeza) => {
     cabeza.addEventListener("click", () => {
       const clave = cabeza.dataset.orden;
@@ -2778,6 +2935,7 @@ function pintarDetalle(liquidacion) {
   panel.querySelector("#imprimir-detalle").addEventListener("change", (evento) => {
     incluirDetalleImpresion = evento.target.checked;
   });
+  enlazarNumeralTransicion(panel);
   panel.querySelectorAll("input[data-campo], select[data-campo]").forEach((campo) => {
     campo.addEventListener("change", () => {
       // El valor se guarda en la persona de parámetros: así sobrevive a armar() y se guarda con Guardar.
@@ -2877,7 +3035,7 @@ export function pintarVistas() {
     if (nodo) nodo.focus({ preventScroll: true });
   };
   if (obtenerFacturacion().length === 0) {
-    ["panel-equipo", "panel-detalle", "panel-director", "panel-btl", "panel-exportar", "panel-escenarios"].forEach((id) => {
+    ["panel-equipo", "panel-detalle", "panel-director", "panel-btl", "panel-control", "panel-exportar", "panel-escenarios"].forEach((id) => {
       const panel = document.getElementById(id);
       if (!panel) return;
       if (id === "panel-exportar") {
@@ -2896,6 +3054,7 @@ export function pintarVistas() {
   pintarDetalle(liquidacion);
   pintarDirector(liquidacion);
   pintarBtl(liquidacion);
+  pintarControl(liquidacion);
   pintarExportar(liquidacion);
   pintarEscenarios(entradas, obtenerParametros(), liquidacion);
   restaurar();

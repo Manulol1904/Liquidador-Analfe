@@ -4,6 +4,7 @@
 
 import { avisoBreve, nombreEsquema, nombreVisible } from "./utilidades.js";
 import { obtenerParametros } from "./parametros.js";
+import { lineasEncabezadoExport } from "./revision.js";
 
 function pesos(valor) {
   if (valor === null || valor === undefined || valor === "") return valor;
@@ -30,9 +31,11 @@ function fila(resultado) {
   };
 }
 
-function conAviso(filas) {
-  const hoja = window.XLSX.utils.aoa_to_sheet([["Simulación. No es un pago oficial."]]);
-  window.XLSX.utils.sheet_add_json(hoja, filas, { origin: "A3" });
+function conAviso(filas, mes) {
+  const parametros = obtenerParametros();
+  const encabezado = lineasEncabezadoExport(parametros, mes).map((linea) => [linea]);
+  const hoja = window.XLSX.utils.aoa_to_sheet(encabezado);
+  window.XLSX.utils.sheet_add_json(hoja, filas, { origin: `A${encabezado.length + 2}` });
   return hoja;
 }
 
@@ -43,7 +46,7 @@ export function exportarResultado(liquidacion, mes) {
     return;
   }
   const libro = window.XLSX.utils.book_new();
-  const equipo = conAviso(liquidacion.resultados.map(fila));
+  const equipo = conAviso(liquidacion.resultados.map(fila), mes);
   const director = liquidacion.director;
   const metodo = obtenerParametros().director.metodo;
   const nombresMetodo = {
@@ -59,7 +62,7 @@ export function exportarResultado(liquidacion, mes) {
     { Método: "Anterior sin BTL", Score: "", Pago: pesos(director.pagoAnterior) },
     { Método: "BTL anterior (aparte)", Score: "", Pago: pesos(director.btlAnterior) },
     { Método: "A pagar", Score: "", Pago: pesos(director.transicion.pagada) },
-  ]);
+  ], mes);
   const btl = conAviso(liquidacion.btl.map((item) => ({
     Evento: item.evento.evento,
     Comercial: item.responsable,
@@ -70,7 +73,7 @@ export function exportarResultado(liquidacion, mes) {
     "Pago director": pesos(item.pagoDirector),
     Estado: item.estado,
     Nota: item.motivo,
-  })));
+  })), mes);
   window.XLSX.utils.book_append_sheet(libro, equipo, "Equipo");
   window.XLSX.utils.book_append_sheet(libro, hojaDirector, "Director");
   window.XLSX.utils.book_append_sheet(libro, btl, "BTL");
@@ -88,13 +91,14 @@ function nombreHoja(nombre) {
 
 function hojaFicha(resultado, mes) {
   const comercial = resultado.comercial;
+  const parametros = obtenerParametros();
   const imr = comercial.basico === null || comercial.oportunidad === null ? null : comercial.basico + comercial.oportunidad;
-  const tope = obtenerParametros().topeIndicador;
+  const tope = parametros.topeIndicador;
   const maximo = imr === null ? null : comercial.basico + tope * comercial.oportunidad;
   const edu = resultado.eduAt || {};
   const mision = resultado.mision || {};
   const filas = [
-    ["Simulación. No es un pago oficial."],
+    ...lineasEncabezadoExport(parametros, mes, { individual: true }).map((linea) => [linea]),
     ["Trabajador", resultado.nombre],
     ["Mes", mes],
     ["Salario base", pesos(comercial.basico)],
