@@ -74,6 +74,13 @@ function asegurarDirectorPorMes(parametros) {
   });
 }
 
+/** Selectores de estado del esquema anterior (configs guardadas viejas). */
+function asegurarAnterior(parametros) {
+  if (!parametros.anterior || typeof parametros.anterior !== "object") parametros.anterior = {};
+  if (parametros.anterior.facturasEstado !== "todas") parametros.anterior.facturasEstado = "cancelada";
+  if (parametros.anterior.misionEstado !== "todas") parametros.anterior.misionEstado = "cancelada";
+}
+
 /**
  * Valores iniciales.
  * Comerciales y base social: matrices y parametros.xlsx de octubre 2026.
@@ -228,6 +235,10 @@ export const PARAMETROS_INICIALES = {
     tasaBtl: 0.038,
     /** Si es true, el BTL del esquema anterior entra a la comparación de transición. Hoy es informativo. */
     btlEntraTransicion: false,
+    /** Facturación del esquema anterior: "cancelada" | "todas" (CANCELADA y NO CANCELADA). No afecta la política nueva. */
+    facturasEstado: "cancelada",
+    /** Misión del esquema anterior: "cancelada" | "todas". No afecta la política nueva. */
+    misionEstado: "cancelada",
     tramos: [
       { hasta: 0.80, tasa: 0.05 },
       { hasta: 0.90, tasa: 0.07 },
@@ -304,6 +315,7 @@ export const PARAMETROS_INICIALES = {
 let parametrosActuales = clonar(PARAMETROS_INICIALES);
 asegurarPeriodo(parametrosActuales);
 asegurarDirectorPorMes(parametrosActuales);
+asegurarAnterior(parametrosActuales);
 
 /** Devuelve el objeto que usarán los cálculos. Recibe nada. Devuelve el objeto vigente. */
 export function obtenerParametros() {
@@ -369,6 +381,7 @@ export function cargarGuardado() {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
     asegurarPeriodo(parametrosActuales);
     asegurarDirectorPorMes(parametrosActuales);
+    asegurarAnterior(parametrosActuales);
     return parametrosActuales;
   }
   let datos;
@@ -378,18 +391,21 @@ export function cargarGuardado() {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
     asegurarPeriodo(parametrosActuales);
     asegurarDirectorPorMes(parametrosActuales);
+    asegurarAnterior(parametrosActuales);
     return parametrosActuales;
   }
   if (!formaValida(datos)) {
     parametrosActuales = clonar(PARAMETROS_INICIALES);
     asegurarPeriodo(parametrosActuales);
     asegurarDirectorPorMes(parametrosActuales);
+    asegurarAnterior(parametrosActuales);
     return parametrosActuales;
   }
   parametrosActuales = combinar(PARAMETROS_INICIALES, datos);
   conservarMesesAgregados(parametrosActuales, datos);
   asegurarPeriodo(parametrosActuales);
   asegurarDirectorPorMes(parametrosActuales);
+  asegurarAnterior(parametrosActuales);
   // v19: la ICA por defecto pasa de 0,009660442 a 0,00966 (9,66 por mil exacto).
   if (parametrosActuales.costos?.ica === 0.009660442) parametrosActuales.costos.ica = 0.00966;
   return parametrosActuales;
@@ -410,6 +426,7 @@ export function restaurarValoresIniciales() {
   parametrosActuales = clonar(PARAMETROS_INICIALES);
   asegurarPeriodo(parametrosActuales);
   asegurarDirectorPorMes(parametrosActuales);
+  asegurarAnterior(parametrosActuales);
   guardarEnNavegador();
 }
 
@@ -435,6 +452,7 @@ export function importarJson(texto) {
   conservarMesesAgregados(parametrosActuales, datos);
   asegurarPeriodo(parametrosActuales);
   asegurarDirectorPorMes(parametrosActuales);
+  asegurarAnterior(parametrosActuales);
   guardarEnNavegador();
 }
 
@@ -683,6 +701,7 @@ function seccionGrupo(grupo, principal) {
 function htmlFormulario() {
   asegurarPeriodo(parametrosActuales);
   asegurarDirectorPorMes(parametrosActuales);
+  asegurarAnterior(parametrosActuales);
   const p = parametrosActuales;
   const meses = mesesDelPeriodo(p);
   if (!meses.includes(mesMetas)) mesMetas = meses[0];
@@ -770,7 +789,15 @@ function htmlFormulario() {
         ${camposParam(
           campo("anterior.minimo", p.anterior.minimo, { titulo: "Cumplimiento mínimo", unidad: "porcentaje", ayuda: "Por debajo de este porcentaje la tasa es la de bajo mínimo" }),
           campo("anterior.tasaBajoMinimo", p.anterior.tasaBajoMinimo, { titulo: "Tasa bajo el mínimo", unidad: "porcentaje", ayuda: "Se aplica si el cumplimiento no llega al mínimo" }),
-          campo("anterior.tasaBtl", p.anterior.tasaBtl, { titulo: "Tasa BTL anterior", unidad: "porcentaje", ayuda: "Solo si el archivo no trae % de comisión. No entra a la transición" })
+          campo("anterior.tasaBtl", p.anterior.tasaBtl, { titulo: "Tasa BTL anterior", unidad: "porcentaje", ayuda: "Solo si el archivo no trae % de comisión. No entra a la transición" }),
+          `<label class="campo-param"><span class="campo-param__etiqueta">Facturas (producción anterior)</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="anterior.facturasEstado" data-tipo="texto" aria-label="Estados de facturas en política anterior">
+            <option value="cancelada" ${p.anterior.facturasEstado === "todas" ? "" : "selected"}>Solo CANCELADA</option>
+            <option value="todas" ${p.anterior.facturasEstado === "todas" ? "selected" : ""}>CANCELADA y NO CANCELADA</option>
+          </select></span><small class="ayuda-campo">Solo esquema anterior. La política nueva sigue con CANCELADA</small></label>`,
+          `<label class="campo-param"><span class="campo-param__etiqueta">Misión (esquema anterior)</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="anterior.misionEstado" data-tipo="texto" aria-label="Estados de misión en política anterior">
+            <option value="cancelada" ${p.anterior.misionEstado === "todas" ? "" : "selected"}>Solo CANCELADA</option>
+            <option value="todas" ${p.anterior.misionEstado === "todas" ? "selected" : ""}>CANCELADA y NO CANCELADA</option>
+          </select></span><small class="ayuda-campo">Solo esquema anterior. Cargos parciales (BASE baja) siguen fuera</small></label>`
         )}
         <table class="tabla tabla-fija">
           <thead><tr><th>Hasta</th><th>Tasa</th></tr></thead>
@@ -1027,7 +1054,8 @@ export function iniciarFormularioParametros(contenedor) {
     }
     const campo = evento.target;
     if (!campo.dataset || !campo.dataset.ruta) return;
-    if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100" || campo.dataset.ruta === "director.regla100BaseSocial") return;
+    if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100" || campo.dataset.ruta === "director.regla100BaseSocial"
+      || campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado") return;
     if (campo.type === "checkbox") asignarRuta(campo.dataset.ruta, campo.checked);
     else if (campo.dataset.tipo === "texto") asignarRuta(campo.dataset.ruta, campo.value);
     else if (campo.dataset.tipo === "lista-meses") {
@@ -1035,6 +1063,7 @@ export function iniciarFormularioParametros(contenedor) {
       asignarRuta(campo.dataset.ruta, lista);
       asegurarPeriodo(parametrosActuales);
       asegurarDirectorPorMes(parametrosActuales);
+      asegurarAnterior(parametrosActuales);
       if (!parametrosActuales.periodo.meses.includes(mesMetas)) mesMetas = mesInicial(parametrosActuales);
     }
     else if (campo.dataset.escala) {
@@ -1065,6 +1094,11 @@ export function iniciarFormularioParametros(contenedor) {
     }
     if (campo.dataset.ruta === "director.regla100BaseSocial") {
       asignarRuta("director.regla100BaseSocial", campo.value === "true");
+      avisarCambiosSinGuardar();
+      document.dispatchEvent(new Event("liquidacion-actualizada"));
+    }
+    if (campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado") {
+      asignarRuta(campo.dataset.ruta, campo.value === "todas" ? "todas" : "cancelada");
       avisarCambiosSinGuardar();
       document.dispatchEvent(new Event("liquidacion-actualizada"));
     }
@@ -1121,6 +1155,7 @@ export function iniciarFormularioParametros(contenedor) {
       asignarRuta("periodo.meses", [...meses, nuevo]);
       asegurarPeriodo(parametrosActuales);
       asegurarDirectorPorMes(parametrosActuales);
+      asegurarAnterior(parametrosActuales);
       mesMetas = nuevo;
       pintar(`Mes agregado al período: ${nuevo}. Sin guardar.`);
       avisarCambiosSinGuardar();

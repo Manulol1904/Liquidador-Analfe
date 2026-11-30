@@ -212,11 +212,31 @@ export function esCuentaAnticipo(cuenta, parametros) {
   return prefijo.length > 0 && codigo.startsWith(prefijo);
 }
 
-/** Esquema anterior: solo ESTADO exactamente CANCELADA (NO CANCELADA no entra). */
+/** Estado ANULADA (u similar): nunca entra a liquidación. */
+function esAnulada(fila) {
+  return texto(fila?.estado).includes("anulad");
+}
+
+/**
+ * Estados que cuentan en general (política nueva / lista estados.cuentan).
+ * Por defecto solo CANCELADA.
+ */
 export function esCancelada(fila, parametros) {
   const lista = parametros?.estados?.cuentan;
   const permitidos = Array.isArray(lista) && lista.length ? lista.map(texto) : [texto("CANCELADA")];
   return permitidos.includes(texto(fila?.estado));
+}
+
+/**
+ * Facturación del esquema anterior según Parámetros → anterior.facturasEstado.
+ * "cancelada" = solo CANCELADA; "todas" = CANCELADA y NO CANCELADA (ANULADA fuera).
+ * No afecta la política nueva.
+ */
+export function cuentaEstadoFacturaAnterior(fila, parametros) {
+  if (parametros?.anterior?.facturasEstado === "todas") {
+    return !esAnulada(fila);
+  }
+  return esCancelada(fila, parametros);
 }
 
 /** Unidades de misión: columna CANTIDAD del Excel (p. ej. 2 → dos misiones). Sin dato = 1. */
@@ -230,10 +250,16 @@ export function cantidadMision(fila) {
 }
 
 /**
- * Misión en esquema anterior: si no hay ESTADO (hoja incompleta) entra; si hay, solo CANCELADA.
+ * Misión en esquema anterior según Parámetros → anterior.misionEstado.
+ * "cancelada": sin ESTADO entra; con ESTADO solo CANCELADA.
+ * "todas": CANCELADA y NO CANCELADA (ANULADA fuera).
  */
 export function estadoPermiteMisionAnterior(fila, parametros) {
   const e = texto(fila?.estado);
+  if (parametros?.anterior?.misionEstado === "todas") {
+    if (!e) return true;
+    return !e.includes("anulad");
+  }
   if (!e) return true;
   return esCancelada(fila, parametros);
 }
@@ -300,11 +326,11 @@ export function cuentaEnProduccionAnterior(fila, parametros) {
  * Producción del esquema anterior (comisión por tramos).
  * Suma BASE CANCELADA de la hoja elegida (sin Misión/BTL/cultural/Jornada) + Misión (CANTIDAD × valorFacturaAnterior).
  * Jornada Analfista no entra aquí: cuenta en la política nueva.
- * NO CANCELADA no entra. BTL/bolos y cultural no entran a esta producción.
+ * Estado de facturas: anterior.facturasEstado. BTL/bolos y cultural no entran.
  */
 export function produccionAnterior(filas, comercial, mes, parametros) {
   const lineas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila) && mismaPersona(fila.asesor, comercial)
-    && esCancelada(fila, parametros)
+    && cuentaEstadoFacturaAnterior(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
     && cuentaEnProduccionAnterior(fila, parametros));
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
@@ -366,7 +392,7 @@ export function misionEsquemaAnteriorEquipo(filas, mes, parametros) {
  */
 export function produccionTotalMes(filas, mes, parametros) {
   const lineasTodas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila)
-    && esCancelada(fila, parametros)
+    && cuentaEstadoFacturaAnterior(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
     && cuentaEnProduccionAnteriorDirector(fila, parametros));
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
@@ -605,9 +631,9 @@ function deHojaElegida(fila, parametros) {
   return !esHojaComplementaria(fila, parametros);
 }
 
-/** En el esquema anterior: CANCELADA, del mes (o sin fecha). NO CANCELADA y otro mes no entran. */
+/** En el esquema anterior: estado según anterior.facturasEstado, del mes (o sin fecha). */
 function cuentaParaAnterior(fila, mes, parametros) {
-  if (!esCancelada(fila, parametros)) return false;
+  if (!cuentaEstadoFacturaAnterior(fila, parametros)) return false;
   if (!(fila.fecha instanceof Date)) return true;
   return fechaEnMes(fila.fecha, mes);
 }
