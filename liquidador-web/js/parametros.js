@@ -6,7 +6,7 @@
 
 import { avisarCambiosGuardados, avisarCambiosSinGuardar, avisoBreve, escaparHtml, nombreVisible, numeroFlexible, numeroPesos } from "./utilidades.js";
 
-import { EQUIPO_INICIAL } from "./equipo_vacio.js";
+import { EQUIPO_INICIAL } from "./equipo.js";
 import { candadoConfigurado, estaDesbloqueado } from "./candado.js";
 
 const CLAVE_GUARDADO = "liquidador-analfe-parametros";
@@ -62,6 +62,8 @@ function conservarMesesAgregados(destino, guardado) {
 function asegurarDirectorPorMes(parametros) {
   const meses = mesesDelPeriodo(parametros);
   if (!parametros.director || typeof parametros.director !== "object") parametros.director = {};
+  // Regla del 100 % en base social: desactivada (suma desde 0 %). Selector en Parámetros → Director.
+  if (parametros.director.regla100BaseSocial !== true) parametros.director.regla100BaseSocial = false;
   if (!parametros.director.porMes || typeof parametros.director.porMes !== "object") parametros.director.porMes = {};
   meses.forEach((mes, indice) => {
     const actual = parametros.director.porMes[mes] || {};
@@ -159,6 +161,44 @@ function asegurarGerencia(parametros) {
       if (parametros.correccionesPropuestas[clave] !== true) parametros.correccionesPropuestas[clave] = false;
     });
   }
+  // Regla definida: Misión en política nueva solo CANCELADA.
+  parametros.correccionesPropuestas.misionNuevaSoloCuentan = true;
+
+  if (!parametros.btlBolos || typeof parametros.btlBolos !== "object") {
+    parametros.btlBolos = clonar(base.btlBolos);
+  } else {
+    parametros.btlBolos = { ...clonar(base.btlBolos), ...parametros.btlBolos };
+    if (!Array.isArray(parametros.btlBolos.comerciales)) {
+      parametros.btlBolos.comerciales = clonar(base.btlBolos.comerciales);
+    }
+    if (!Array.isArray(parametros.btlBolos.marcasCuenta) || !parametros.btlBolos.marcasCuenta.length) {
+      parametros.btlBolos.marcasCuenta = clonar(base.btlBolos.marcasCuenta);
+    }
+    if (!Number.isFinite(Number(parametros.btlBolos.meta)) || Number(parametros.btlBolos.meta) <= 0) {
+      parametros.btlBolos.meta = base.btlBolos.meta;
+    }
+    if (!Number.isFinite(Number(parametros.btlBolos.metaDirector)) || Number(parametros.btlBolos.metaDirector) <= 0) {
+      parametros.btlBolos.metaDirector = base.btlBolos.metaDirector;
+    }
+    delete parametros.btlBolos.monto;
+  }
+
+  // Marcas BTL Bolos (5.4 meta / anterior) desde el equipo inicial → configs guardadas.
+  const marcasBolos = new Map(
+    (EQUIPO_INICIAL.comerciales || [])
+      .filter((c) => c?.nombre)
+      .map((c) => [
+        String(c.nombre).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(),
+        { btlBolos: c.btlBolos === true, btlBolosAnterior: c.btlBolosAnterior === true },
+      ])
+  );
+  (parametros.comerciales || []).forEach((persona) => {
+    const clave = String(persona?.nombre || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    if (!marcasBolos.has(clave)) return;
+    const marcas = marcasBolos.get(clave);
+    persona.btlBolos = marcas.btlBolos;
+    persona.btlBolosAnterior = marcas.btlBolosAnterior;
+  });
 }
 
 function asegurarTodo(parametros) {
@@ -227,6 +267,21 @@ export const PARAMETROS_INICIALES = {
     politicaAnterior: "incluir",
     /** Política nueva: "incluir" | "excluir" en Edu/AT / recaudo. */
     politicaNueva: "incluir",
+  },
+  /**
+   * BTL Bolos en 5.4:
+   * - venta = BASE CANCELADA del Excel (cuenta bolos / 27209528)
+   * - meta = fija (5.000.000) para comerciales con marca btlBolos (Bogotá), aunque venta sea 0
+   */
+  btlBolos: {
+    activo: true,
+    mes: "2026-10",
+    meta: 5_000_000,
+    /** Meta de BTL Bolos del director en 5.4 (fija). */
+    metaDirector: 15_000_000,
+    marcasCuenta: ["bolos", "27209528"],
+    /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
+    comerciales: [],
   },
   productos: [
     { clave: "educacion", nombre: "Educación", marcas: ["educ"] },
@@ -343,12 +398,6 @@ export const PARAMETROS_INICIALES = {
         quienDecide: "Financiera",
         variante: "btlCero",
       },
-      misionMeta: {
-        activo: true,
-        descripcion: "Escenario B de Misión (meta y ejecución) pendiente de decisión",
-        quienDecide: "Comité / Junta",
-        variante: "ninguna",
-      },
       anteriorTodas: {
         activo: true,
         descripcion: "Selector «todas» en política anterior: variante con solo estados que cuentan",
@@ -362,8 +411,8 @@ export const PARAMETROS_INICIALES = {
         variante: "sinAjustePendiente",
       },
       regla100BaseSocial: {
-        activo: true,
-        descripcion: "Regla del 100 % en base social (no figura en un numeral de la política)",
+        activo: false,
+        descripcion: "Regla del 100 % en base social (desactivada: suma desde 0 %)",
         quienDecide: "Comité de Compensación Variable",
         variante: "ninguna",
       },
@@ -372,9 +421,13 @@ export const PARAMETROS_INICIALES = {
   revision: {
     porMes: {},
   },
-  /** Correcciones de cálculo propuestas; todas apagadas. Prender una requiere aprobación explícita. */
+  /**
+   * Correcciones / reglas de cálculo.
+   * misionNuevaSoloCuentan: regla definida — política nueva solo suma Misión CANCELADA.
+   * El resto, apagadas hasta aprobación.
+   */
   correccionesPropuestas: {
-    misionNuevaSoloCuentan: false,
+    misionNuevaSoloCuentan: true,
     misionSoloHojasReconocidas: false,
     excluirAsesorTotalDirector: false,
     baseYFechasEnTexto: false,
@@ -449,7 +502,7 @@ export const PARAMETROS_INICIALES = {
     ...clonarEquipo(EQUIPO_INICIAL.director),
     metodo: "totales",
     regla100: false,
-    regla100BaseSocial: true,
+    regla100BaseSocial: false,
     porMes: {
       "2026-10": {
         metaBaseSocial: null,
@@ -845,7 +898,7 @@ const GRUPOS_PARAMETROS = [
   { id: "curva", titulo: "Curva de pago", ayuda: "Por debajo del mínimo el factor es 0. El tope corta el factor. Pon los puntos de la curva en orden." },
   { id: "costos", titulo: "Costos y Misión", ayuda: "ICA y GMF se restan al armar el costo total del evento. Vacío = no se inventa un margen." },
   { id: "anterior", titulo: "Política anterior", ayuda: "La comisión anterior es la producción del mes por la tasa del tramo. La meta es por comercial y por mes. Vacío en producción manual = se usa el archivo." },
-  { id: "btl", titulo: "BTL", ayuda: "Umbrales de la tabla de porcentaje liquidador (5.11.5)." },
+  { id: "btl", titulo: "BTL", ayuda: "Umbrales 5.11.5 y BTL Bolos en ventas 5.4." },
   { id: "director", titulo: "Director", ayuda: "Datos del director y método para armar el score del equipo." },
   { id: "comerciales", titulo: "Comerciales", ayuda: "Datos por comercial. El documento y el cargo van en la segunda línea de cada nombre." },
   { id: "escenarios", titulo: "Escenarios", ayuda: "Solo para la pestaña «Comparación de escenarios». No cambia la liquidación oficial, las fichas ni los Excel. Se edita después de desbloquear con la clave; el desbloqueo dura hasta recargar la página." },
@@ -956,7 +1009,18 @@ function htmlFormulario() {
         campo("cultural.valorCarton", p.cultural.valorCarton, { titulo: "Valor por cartón", unidad: "pesos", ayuda: "Pesos por cartón" }),
         campo("cultural.mes", p.cultural.mes, { titulo: "Mes cultural", ayuda: "Número de mes, 12 es diciembre" })
       ), "En el mes cultural la meta es cartones × valor del cartón."),
-    btl: tarjetaParam("BTL (5.11.5)", ["btlUmbrales", "btl", "btlComercial", "btlDirector"], camposParam(
+    btl: tarjetaParam("BTL Bolos en 5.4", ["btlBolos"], camposParam(
+      `<label class="campo-param"><span class="campo-param__etiqueta">Activo</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="btlBolos.activo" data-tipo="texto" aria-label="BTL Bolos activo">
+          <option value="true" ${p.btlBolos?.activo !== false ? "selected" : ""}>Sí</option>
+          <option value="false" ${p.btlBolos?.activo === false ? "selected" : ""}>No</option>
+        </select></span><small class="ayuda-campo">Venta desde Excel; meta fija para comerciales marcados (Bogotá)</small></label>`,
+      `<label class="campo-param"><span class="campo-param__etiqueta">Mes</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="btlBolos.mes" data-tipo="texto" value="${escaparHtml(p.btlBolos?.mes || "")}" aria-label="Mes BTL Bolos" placeholder="2026-10"></span><small class="ayuda-campo">Vacío = todos los meses; p. ej. 2026-10 = solo octubre</small></label>`,
+      campo("btlBolos.meta", p.btlBolos?.meta, { titulo: "Meta por comercial", unidad: "pesos", ayuda: "Se aplica aunque no haya venta de Bolos" }),
+      campo("btlBolos.metaDirector", p.btlBolos?.metaDirector, { titulo: "Meta director", unidad: "pesos", ayuda: "Meta de Bolos en el 5.4 del director" }),
+      `<label class="campo-param"><span class="campo-param__etiqueta">Marcas en cuenta</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="btlBolos.marcasCuenta" data-tipo="lista-nombres" value="${escaparHtml((p.btlBolos?.marcasCuenta || []).join(", "))}" aria-label="Marcas cuenta BTL Bolos"></span><small class="ayuda-campo">Texto en SERVICIO/CUENTA (p. ej. bolos, 27209528)</small></label>`,
+      `<label class="campo-param"><span class="campo-param__etiqueta">Lista opcional de asesores</span><span class="caja-campo"><input class="entrada campo-editable" type="text" data-ruta="btlBolos.comerciales" data-tipo="lista-nombres" value="${escaparHtml((p.btlBolos?.comerciales || []).join(", "))}" aria-label="Lista opcional BTL Bolos"></span><small class="ayuda-campo">Vacío = comerciales con marca btlBolos en el equipo</small></label>`
+    ), "Venta = BASE CANCELADA Bolos del Excel. Meta fija ($5.000.000) para comerciales marcados, también sin venta.")
+      + tarjetaParam("BTL (5.11.5)", ["btlUmbrales", "btl", "btlComercial", "btlDirector"], camposParam(
       campo("btlUmbrales.cumplimientoMinimo", p.btlUmbrales.cumplimientoMinimo, { titulo: "Cumplimiento mínimo", unidad: "porcentaje", ayuda: "Por debajo no liquida" }),
       campo("btlUmbrales.cumplimientoAlto", p.btlUmbrales.cumplimientoAlto, { titulo: "Cumplimiento alto", unidad: "porcentaje", ayuda: "A partir de aquí aplica el tramo alto" }),
       campo("btlUmbrales.margenBajo", p.btlUmbrales.margenBajo, { titulo: "Margen bajo", unidad: "porcentaje", ayuda: "Primer tramo de margen" }),
@@ -1026,9 +1090,9 @@ function htmlFormulario() {
           <option value="true" ${d.regla100 ? "selected" : ""}>Sí</option>
         </select></span></label>`,
       `<label class="campo-param"><span class="campo-param__etiqueta">Regla del 100 % en base social</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="director.regla100BaseSocial">
-          <option value="true" ${d.regla100BaseSocial ? "selected" : ""}>Sí</option>
           <option value="false" ${d.regla100BaseSocial ? "" : "selected"}>No</option>
-        </select></span><small class="ayuda-campo">PENDIENTE con la jefa</small></label>`,
+          <option value="true" ${d.regla100BaseSocial ? "selected" : ""}>Sí</option>
+        </select></span><small class="ayuda-campo">Parámetros → Director comercial. No = suma desde 0 %; Sí = bajo 100 % da 0</small></label>`,
       ...meses.flatMap((mes) => [
         campo(`director.porMes.${mes}.cierreBaseSocial`, d.porMes?.[mes]?.cierreBaseSocial, { titulo: `Cierre base social ${mes}`, ayuda: "Vacío = Pendiente" }),
         campo(`director.porMes.${mes}.metaBaseSocial`, d.porMes?.[mes]?.metaBaseSocial, { titulo: `Meta base social ${mes}`, ayuda: "Vacío = Pendiente" }),
@@ -1117,19 +1181,10 @@ function htmlEscenarios(p) {
         <button type="button" class="boton" data-ir-panel="escenarios">Ir a Comparación de escenarios</button>
       </div>`);
   }
-  const metaYEjec = p.escenarios?.misionMetaYEjecucion || {};
   return tarjetaParam("Escenario: Misión internacional al % de lo producido", ["escenarios.misionInternacional"], camposParam(
     campo("escenarios.misionInternacional.factor", mision.factor, { titulo: "Misión que cuenta en la política nueva", unidad: "porcentaje", ayuda: "Porcentaje de lo producido en Misión por cada comercial que entra a ventas de la política nueva en el escenario (p. ej. 10 %)" }),
     `<div class="campo-param campo-param--calculo"><span class="campo-param__etiqueta">Aplica a</span><span class="caja-campo"><input class="calculado campo-calculado" readonly value="${mision.aplicaA === "politicaNueva" ? "Solo política nueva" : escaparHtml(mision.aplicaA || "")}" aria-label="Aplica a"></span><small class="ayuda-campo">El esquema anterior (unidades × valor por misión) no cambia</small></div>`
-  ), "La liquidación oficial sigue con Misión al 100 % de lo producido. Este valor solo se usa en la comparación.")
-    + tarjetaParam("Escenario B: Misión al % en meta y ejecución", ["escenarios.misionMetaYEjecucion"], camposParam(
-      campo("escenarios.misionMetaYEjecucion.factorEjecucion", metaYEjec.factorEjecucion, { titulo: "Factor sobre la ejecución", unidad: "porcentaje", ayuda: "Porcentaje de lo producido en Misión que entra a la política nueva en el escenario B" }),
-      campo("escenarios.misionMetaYEjecucion.factorMeta", metaYEjec.factorMeta, { titulo: "Factor sobre la meta", unidad: "porcentaje", ayuda: "Escala la meta de Misión del mes de cada comercial en la copia de parámetros" }),
-      `<label class="campo-param"><span class="campo-param__etiqueta">Escalar meta del director</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="escenarios.misionMetaYEjecucion.aplicaMetaDirector" data-tipo="booleano" aria-label="Escalar meta del director en escenario B">
-        <option value="false" ${metaYEjec.aplicaMetaDirector ? "" : "selected"}>No (pendiente de confirmar)</option>
-        <option value="true" ${metaYEjec.aplicaMetaDirector ? "selected" : ""}>Sí</option>
-      </select></span><small class="ayuda-campo">Por defecto no se escala hasta confirmación</small></label>`
-    ), "Solo comparación. No cambia la liquidación oficial ni el esquema anterior.");
+  ), "La liquidación oficial sigue con Misión al 100 % de lo producido. Este valor solo se usa en la comparación.");
 }
 
 /** Escribe un valor en el objeto siguiendo una ruta como "pesos.ventas". Crea objetos intermedios si faltan. */
@@ -1266,9 +1321,14 @@ export function iniciarFormularioParametros(contenedor) {
     if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100" || campo.dataset.ruta === "director.regla100BaseSocial"
       || campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado"
       || campo.dataset.ruta === "anticipos.politicaAnterior" || campo.dataset.ruta === "anticipos.politicaNueva"
-      || campo.dataset.ruta === "escenarios.misionMetaYEjecucion.aplicaMetaDirector") return;
+      || campo.dataset.ruta === "btlBolos.activo"
+    ) return;
     if (campo.type === "checkbox") asignarRuta(campo.dataset.ruta, campo.checked);
     else if (campo.dataset.tipo === "texto") asignarRuta(campo.dataset.ruta, campo.value);
+    else if (campo.dataset.tipo === "lista-nombres") {
+      const lista = String(campo.value || "").split(",").map((item) => item.trim()).filter(Boolean);
+      asignarRuta(campo.dataset.ruta, lista);
+    }
     else if (campo.dataset.tipo === "lista-meses") {
       const lista = String(campo.value || "").split(",").map(normalizarMes).filter(Boolean);
       asignarRuta(campo.dataset.ruta, lista);
@@ -1306,6 +1366,11 @@ export function iniciarFormularioParametros(contenedor) {
       avisarCambiosSinGuardar();
       document.dispatchEvent(new Event("liquidacion-actualizada"));
     }
+    if (campo.dataset.ruta === "btlBolos.activo") {
+      asignarRuta("btlBolos.activo", campo.value === "true");
+      avisarCambiosSinGuardar();
+      document.dispatchEvent(new Event("liquidacion-actualizada"));
+    }
     if (campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado") {
       asignarRuta(campo.dataset.ruta, campo.value === "todas" ? "todas" : "cancelada");
       avisarCambiosSinGuardar();
@@ -1313,11 +1378,6 @@ export function iniciarFormularioParametros(contenedor) {
     }
     if (campo.dataset.ruta === "anticipos.politicaAnterior" || campo.dataset.ruta === "anticipos.politicaNueva") {
       asignarRuta(campo.dataset.ruta, campo.value === "excluir" ? "excluir" : "incluir");
-      avisarCambiosSinGuardar();
-      document.dispatchEvent(new Event("liquidacion-actualizada"));
-    }
-    if (campo.dataset.ruta === "escenarios.misionMetaYEjecucion.aplicaMetaDirector") {
-      asignarRuta(campo.dataset.ruta, campo.value === "true");
       avisarCambiosSinGuardar();
       document.dispatchEvent(new Event("liquidacion-actualizada"));
     }

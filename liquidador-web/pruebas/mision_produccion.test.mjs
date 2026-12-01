@@ -1,5 +1,5 @@
 /**
- * Misión Internacional (política nueva) = suma de BASE del archivo de Producción.
+ * Misión Internacional (política nueva) = suma de BASE CANCELADA del archivo de Producción.
  * node --test pruebas/mision_produccion.test.mjs
  */
 import { describe, it } from "node:test";
@@ -17,12 +17,13 @@ describe("misión desde producción", () => {
     assert.equal(clasificarProducto("Misión Internac", "41703001 Ingreso Misión Internacional", p), "mision");
   });
 
-  it("suma la BASE del comercial (sin usar valor fijo por factura)", () => {
+  it("suma la BASE CANCELADA del comercial (sin usar valor fijo por factura)", () => {
     const filas = [
-      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A1" },
-      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A2" },
-      { asesor: "Nombre12 Nombre43", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "B1" },
-      { asesor: "Nombre21 Nombre37", grupo: "Educación", cuenta: "41600511", base: 9_000_000, factura: "E1" },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A1", estado: "CANCELADA" },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "A2", estado: "CANCELADA" },
+      { asesor: "Nombre12 Nombre43", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, factura: "B1", estado: "CANCELADA" },
+      { asesor: "Nombre21 Nombre37", grupo: "Educación", cuenta: "41600511", base: 9_000_000, factura: "E1", estado: "CANCELADA" },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 8_000_000, factura: "A3", estado: "NO CANCELADA" },
     ];
     const r = produccionMisionNueva(filas, comercial, "2026-10", p);
     assert.equal(r.produccion, 31_000_000);
@@ -32,8 +33,8 @@ describe("misión desde producción", () => {
 
   it("si hay fecha, solo cuenta las del mes", () => {
     const filas = [
-      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 9, 10) },
-      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 8, 10) },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 9, 10), estado: "CANCELADA" },
+      { asesor: "Nombre21 Nombre37", grupo: "Misión Internac", cuenta: "41703001", base: 15_500_000, fecha: new Date(2026, 8, 10), estado: "CANCELADA" },
     ];
     const r = produccionMisionNueva(filas, comercial, "2026-10", p);
     assert.equal(r.produccion, 15_500_000);

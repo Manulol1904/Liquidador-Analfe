@@ -64,7 +64,7 @@ export function registrarPendientes(liquidacion, parametros, opciones = {}) {
   });
 
   // Edu/AT sin margen.
-  const sinMargen = eduSinMargenValidado(liquidacion);
+  const sinMargen = eduSinMargenValidado(liquidacion, parametros);
   sinMargen.porPersona.forEach((p) => {
     casos.push({
       caso: "Ventas Edu/AT sin margen validado (reconocidas al 100 % por defecto)",
@@ -97,20 +97,8 @@ export function registrarPendientes(liquidacion, parametros, opciones = {}) {
     }
   });
 
-  // Meta Misión escenario B / regla 100 % / tasa BTL anterior.
+  // Regla 100 % / tasa BTL anterior.
   const control = parametros?.control?.supuestosPendientes || {};
-  if (control.misionMeta?.activo !== false) {
-    casos.push({
-      caso: control.misionMeta?.descripcion || "Escenario B de Misión pendiente de decisión",
-      persona: "Equipo",
-      impacto: null,
-      impactoTexto: "No afecta lo no controvertido",
-      quienDecide: control.misionMeta?.quienDecide || "Comité / Junta",
-      estado: "Sujeto a definición",
-      accion: "Decidir adopción del escenario B (no cambia liquidación oficial)",
-      codigo: "misionMeta",
-    });
-  }
   if (control.regla100BaseSocial?.activo !== false && parametros?.director?.regla100BaseSocial) {
     casos.push({
       caso: control.regla100BaseSocial?.descripcion || "Regla del 100 % en base social",
@@ -166,20 +154,6 @@ export function registrarPendientes(liquidacion, parametros, opciones = {}) {
       codigo: c.codigo || "avisoCarga",
     });
   });
-
-  // Meta director escenario B.
-  if (parametros?.escenarios?.misionMetaYEjecucion?.aplicaMetaDirector !== true) {
-    casos.push({
-      caso: "Meta de Misión del director no se escala en el escenario B (aplicaMetaDirector = false)",
-      persona: "Director",
-      impacto: null,
-      impactoTexto: "Supuesto pendiente de confirmar",
-      quienDecide: "Comité",
-      estado: "Sujeto a definición",
-      accion: "Confirmar si la meta del director se escala en el escenario B",
-      codigo: "aplicaMetaDirector",
-    });
-  }
 
   return {
     casos,

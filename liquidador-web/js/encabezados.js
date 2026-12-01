@@ -28,7 +28,16 @@ function aplicarEquipo(p, equipo) {
   let nuevos = 0;
   if (!Array.isArray(p.comerciales)) p.comerciales = [];
   for (const item of equipo.comerciales || []) {
-    if (!item?.nombre || p.comerciales.some((c) => clave(c.nombre) === clave(item.nombre))) continue;
+    if (!item?.nombre) continue;
+    const existente = p.comerciales.find((c) => clave(c.nombre) === clave(item.nombre));
+    if (existente) {
+      // Marcas de liquidación que viven en el equipo (p. ej. BTL Bolos en 5.4).
+      if (item.btlBolos === true) existente.btlBolos = true;
+      else if (item.btlBolos === false) existente.btlBolos = false;
+      if (item.btlBolosAnterior === true) existente.btlBolosAnterior = true;
+      else if (item.btlBolosAnterior === false) existente.btlBolosAnterior = false;
+      continue;
+    }
     p.comerciales.push(JSON.parse(JSON.stringify(item)));
     nuevos += 1;
   }
@@ -85,6 +94,10 @@ export function aplicarEncabezados(datos, origen = "archivo") {
     }
     for (const campo of ["nombreOficial", "documento", "cargo"]) if (!persona[campo]) avisos.push(`${persona.nombre}: falta ${campo}.`);
     if (!persona.referenciaMercado.tipo || persona.referenciaMercado.valor === null) avisos.push(`${persona.nombre}: falta la referencia de mercado.`);
+    if (item.btlBolos === true) persona.btlBolos = true;
+    else if (item.btlBolos === false) persona.btlBolos = false;
+    if (item.btlBolosAnterior === true) persona.btlBolosAnterior = true;
+    else if (item.btlBolosAnterior === false) persona.btlBolosAnterior = false;
     porNombre.set(clave(persona.nombre), { nombreOficial: persona.nombreOficial, documento: persona.documento, cargo: persona.cargo, basico: persona.basico, oportunidad: persona.oportunidad, referenciaMercado: persona.referenciaMercado, comparaAnterior: item.comparaEsquemaAnterior !== false });
     aplicados += 1;
   }

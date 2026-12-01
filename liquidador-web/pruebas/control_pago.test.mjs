@@ -68,6 +68,29 @@ describe("clasificarPago", () => {
     assert.equal(per.noControvertido + per.sujetoADefinicion, per.oficial);
   });
 
+  it("anticipos 27209 no bajan lo no controvertido (ya validados)", () => {
+    const p = base();
+    p.control.supuestosPendientes.margenSinValidar.activo = true;
+    p.margen.factorPorDefecto = null;
+    p.comerciales = [comercialSintetico({
+      nombre: "NombreAnt",
+      nombreFacturacion: "NombreAnt",
+      oportunidad: 2_000_000,
+      metas: { [MES]: { eduAt: 10_000_000, mision: 0, congreso: 0, cultural: 0 } },
+    })];
+    const filas = [{
+      elegida: true, hoja: "Facturacion ", asesor: "NombreAnt", grupo: "Educación", cuenta: "27209001 Ant. bolos",
+      base: 8_000_000, fecha: fecha(5), factura: "A1", estado: ESTADO_OK,
+    }];
+    const entradas = { filas, eventos: [], mes: MES, facturaAEvento: new Map(), filasProduccionDetalle: [] };
+    const liq = liquidarMes(filas, [], p, MES, new Map(), []);
+    const c = clasificarPago(liq, p, entradas);
+    const per = c.personas.find((x) => x.nombre === "NombreAnt");
+    assert.equal(per.sujetoADefinicion, 0);
+    assert.equal(per.noControvertido, per.oficial);
+    assert.ok(!per.motivos.some((m) => m.codigo === "margenSinValidar"));
+  });
+
   it("director incluido en el consolidado", () => {
     const p = base();
     p.comerciales = [comercialSintetico({ nombre: "NombreV", nombreFacturacion: "NombreV" })];

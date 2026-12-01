@@ -30,8 +30,10 @@ describe("BTL/cultural fuera de producción esquema anterior", () => {
     assert.equal(ant.lineas.some((f) => f.factura === "T-BOLOS"), false);
     assert.equal(ant.produccion, 25_198_209);
 
+    // Total del director: sí incluye BTL Bolos (no el BTL genérico de la hoja BTL).
     const total = produccionTotalMes(filas, "2026-10", p);
-    assert.equal(total.base, 25_198_209);
-    assert.equal(total.lineas.some((f) => f.factura === "T-BOLOS"), false);
+    assert.equal(total.base, 17_986_770 + 7_211_439 + 8_400_000);
+    assert.ok(total.lineas.some((f) => f.factura === "T-BOLOS"));
+    assert.equal(total.lineas.some((f) => f.factura === "B1"), false);
   });
 });

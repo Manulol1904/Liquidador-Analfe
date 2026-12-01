@@ -83,6 +83,13 @@ export function parametrosEscenarioMisionMetaYEjecucion(parametros, mes) {
   return copia;
 }
 
+function cumplimientoDe(meta, venta) {
+  const m = Number(meta);
+  const v = Number(venta);
+  if (!Number.isFinite(m) || m <= 0 || !Number.isFinite(v)) return null;
+  return v / m;
+}
+
 function fila({ nombre, rol, actual, escenario }) {
   const pagoActual = actual.pagada;
   const pagoEscenario = escenario.pagada;
@@ -92,8 +99,14 @@ function fila({ nombre, rol, actual, escenario }) {
     misionProducida: actual.misionProducida,
     misionActual: actual.mision,
     misionEscenario: escenario.mision,
+    metaMisionActual: actual.metaMision,
+    metaMisionEscenario: escenario.metaMision,
     scoreActual: actual.score,
     scoreEscenario: escenario.score,
+    factorActual: actual.factor,
+    factorEscenario: escenario.factor,
+    puntosVentasActual: actual.puntosVentas,
+    puntosVentasEscenario: escenario.puntosVentas,
     nuevaActual: actual.nueva,
     nuevaEscenario: escenario.nueva,
     anterior: actual.anterior,
@@ -110,6 +123,8 @@ function fila({ nombre, rol, actual, escenario }) {
 function datosComercial(resultado) {
   return {
     score: resultado.score,
+    factor: resultado.factor ?? null,
+    puntosVentas: resultado.puntos?.ventas ?? null,
     nueva: resultado.pagoNuevo,
     anterior: resultado.pagoAnterior,
     esquema: resultado.transicion?.esquema,
@@ -117,26 +132,136 @@ function datosComercial(resultado) {
     mision: resultado.ventas?.mision ?? null,
     misionProducida: resultado.mision?.valorReal ?? null,
     metaMision: resultado.metas?.mision ?? null,
-    cumplimientoMision: (() => {
-      const meta = Number(resultado.metas?.mision);
-      const venta = Number(resultado.ventas?.mision);
-      if (!Number.isFinite(meta) || meta <= 0 || !Number.isFinite(venta)) return null;
-      return venta / meta;
-    })(),
+    cumplimientoMision: cumplimientoDe(resultado.metas?.mision, resultado.ventas?.mision),
   };
 }
 
 function datosDirector(director) {
+  const meta = director.metasEquipo?.mision ?? null;
+  const venta = director.ventasEquipo?.mision ?? null;
   return {
     score: director.elegido?.score ?? null,
+    factor: director.elegido?.factor ?? null,
+    puntosVentas: director.elegido?.puntos?.ventas ?? null,
     nueva: director.elegido?.pago ?? null,
     anterior: director.pagoAnterior ?? null,
     esquema: director.transicion?.esquema,
     pagada: director.transicion?.pagada ?? null,
-    mision: director.ventasEquipo?.mision ?? null,
+    mision: venta,
     misionProducida: null,
-    metaMision: director.metasEquipo?.mision ?? null,
-    cumplimientoMision: null,
+    metaMision: meta,
+    cumplimientoMision: cumplimientoDe(meta, venta),
+  };
+}
+
+/**
+ * Cadena de pasos Oficial → escenario (solo ejecución) para una persona.
+ * No calcula: solo organiza campos ya liquidados.
+ */
+export function desglosePersonaCompleto(filaCompleta, factores = {}) {
+  const fA = factores.factorA;
+  return {
+    nombre: filaCompleta.nombre,
+    rol: filaCompleta.rol,
+    pasos: [
+      {
+        id: "producida",
+        etiqueta: "1. Misión producida (BASE del archivo)",
+        ayuda: "No cambia: el escenario no toca lo facturado.",
+        oficial: filaCompleta.misionProducida,
+        a: filaCompleta.misionProducida,
+        tipo: "pesos",
+      },
+      {
+        id: "factorEjecucion",
+        etiqueta: "2. Factor de ejecución de Misión",
+        ayuda: "Oficial = 100 %. El escenario aplica el % solo a la política nueva.",
+        oficial: 1,
+        a: fA,
+        tipo: "factor",
+      },
+      {
+        id: "reconocida",
+        etiqueta: "3. Misión reconocida en ventas (nueva)",
+        ayuda: "Producida × factor.",
+        oficial: filaCompleta.misionOficial,
+        a: filaCompleta.misionA,
+        tipo: "pesos",
+      },
+      {
+        id: "meta",
+        etiqueta: "4. Meta de Misión",
+        ayuda: "No cambia en este escenario (solo baja la ejecución).",
+        oficial: filaCompleta.metaMisionOficial,
+        a: filaCompleta.metaMisionA,
+        tipo: "pesos",
+      },
+      {
+        id: "cumplimiento",
+        etiqueta: "5. Cumplimiento de Misión (reconocida ÷ meta)",
+        ayuda: "Al bajar solo la ejecución, el % suele caer.",
+        oficial: filaCompleta.cumplimientoMisionOficial,
+        a: filaCompleta.cumplimientoMisionA,
+        tipo: "pct",
+      },
+      {
+        id: "puntosVentas",
+        etiqueta: "6. Puntos de ventas (indicador)",
+        ayuda: "Salen del cumplimiento ponderado de todos los productos, incluido Misión.",
+        oficial: filaCompleta.puntosVentasOficial,
+        a: filaCompleta.puntosVentasA,
+        tipo: "decimal",
+      },
+      {
+        id: "score",
+        etiqueta: "7. Score total",
+        ayuda: "Suma de indicadores. Si baja de 80, la política nueva puede pagar 0.",
+        oficial: filaCompleta.scoreOficial,
+        a: filaCompleta.scoreA,
+        tipo: "decimal",
+      },
+      {
+        id: "factorPago",
+        etiqueta: "8. Factor de pago (curva)",
+        ayuda: "Sale del score. 0 si está bajo el mínimo.",
+        oficial: filaCompleta.factorOficial,
+        a: filaCompleta.factorAPago,
+        tipo: "factor",
+      },
+      {
+        id: "nueva",
+        etiqueta: "9. Pago política nueva",
+        ayuda: "IMR × factor de pago (sin BTL).",
+        oficial: filaCompleta.nuevaOficial,
+        a: filaCompleta.nuevaA,
+        tipo: "pesos",
+      },
+      {
+        id: "anterior",
+        etiqueta: "10. Pago esquema anterior",
+        ayuda: "No cambia: el escenario solo toca la política nueva.",
+        oficial: filaCompleta.anterior,
+        a: filaCompleta.anterior,
+        tipo: "pesos",
+      },
+      {
+        id: "esquema",
+        etiqueta: "11. Esquema que gana (transición)",
+        ayuda: "Se paga el mayor entre anterior y nueva.",
+        oficial: filaCompleta.esquemaOficial,
+        a: filaCompleta.esquemaA,
+        tipo: "esquema",
+      },
+      {
+        id: "pagaria",
+        etiqueta: "12. Valor a pagar",
+        ayuda: "Resultado final de la transición (sin BTL ni ajustes).",
+        oficial: filaCompleta.oficial,
+        a: filaCompleta.pagoA,
+        tipo: "pesos",
+      },
+    ],
+    difA: filaCompleta.difA,
   };
 }
 
@@ -186,22 +311,17 @@ export function compararEscenarioMisionMetaYEjecucion(entradas, parametros, liqu
 }
 
 /**
- * Comparativo consolidado: oficial + escenarios A y B.
- * No cambia la liquidación oficial. A se calcula igual que compararEscenarioMision.
+ * Comparativo consolidado: oficial + escenario de Misión (solo ejecución).
+ * No cambia la liquidación oficial. Usa compararEscenarioMision.
  */
 export function compararEscenariosCompleto(entradas, parametros, liquidacionActual = null) {
   const { filas: filasEntrada, eventos, mes, facturaAEvento, filasProduccionDetalle = [] } = entradas;
   const actual = liquidacionActual || liquidarMes(filasEntrada, eventos, parametros, mes, facturaAEvento, filasProduccionDetalle);
   const a = compararEscenarioMision(entradas, parametros, actual);
-  const b = compararEscenarioMisionMetaYEjecucion(entradas, parametros, actual);
-
-  const porNombre = (comparacion, nombre) => comparacion.filas.find((f) => f.nombre === nombre) || {};
 
   const filas = a.filas.map((filaA) => {
-    const filaB = porNombre(b, filaA.nombre);
     const oficial = filaA.pagoActual;
     const pagoA = filaA.pagoEscenario;
-    const pagoB = filaB.pagoEscenario;
     return {
       nombre: filaA.nombre,
       rol: filaA.rol,
@@ -209,21 +329,23 @@ export function compararEscenariosCompleto(entradas, parametros, liquidacionActu
       nuevaOficial: filaA.nuevaActual,
       oficial,
       esquemaOficial: filaA.esquemaActual,
-      // A
+      scoreOficial: filaA.scoreActual,
+      factorOficial: filaA.factorActual,
+      puntosVentasOficial: filaA.puntosVentasActual,
+      misionOficial: filaA.misionActual,
+      metaMisionOficial: filaA.metaMisionActual,
       scoreA: filaA.scoreEscenario,
+      factorAPago: filaA.factorEscenario,
+      puntosVentasA: filaA.puntosVentasEscenario,
       nuevaA: filaA.nuevaEscenario,
       esquemaA: filaA.esquemaEscenario,
       pagoA,
       difA: oficial === null || pagoA === null || oficial === undefined || pagoA === undefined ? null : pagoA - oficial,
-      // B
-      scoreB: filaB.scoreEscenario,
-      nuevaB: filaB.nuevaEscenario,
-      esquemaB: filaB.esquemaEscenario,
-      pagoB,
-      difB: oficial === null || pagoB === null || oficial === undefined || pagoB === undefined ? null : pagoB - oficial,
+      misionA: filaA.misionEscenario,
+      metaMisionA: filaA.metaMisionEscenario,
+      cumplimientoMisionA: filaA.cumplimientoMisionEscenario,
       misionProducida: filaA.misionProducida,
       cumplimientoMisionOficial: filaA.cumplimientoMisionActual,
-      cumplimientoMisionB: filaB.cumplimientoMisionEscenario,
     };
   });
 
@@ -239,18 +361,11 @@ export function compararEscenariosCompleto(entradas, parametros, liquidacionActu
       nuevaOficial: sumar("nuevaOficial"),
       oficial: sumar("oficial"),
       pagoA: sumar("pagoA"),
-      pagoB: sumar("pagoB"),
       difA: sumar("difA"),
-      difB: sumar("difB"),
     },
     factorA: a.factor,
-    factorEjecucionB: b.factorEjecucion,
-    factorMetaB: b.factorMeta,
-    aplicaMetaDirector: b.aplicaMetaDirector,
     actual,
     escenarioA: a.escenario,
-    escenarioB: b.escenario,
     comparacionA: a,
-    comparacionB: b,
   };
 }

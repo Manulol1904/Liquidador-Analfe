@@ -1,10 +1,10 @@
 /**
  * Pestaña «Comparación de escenarios» (protegida con clave de sesión).
- * Comparativo consolidado: oficial + Escenario A (solo ejecución) + Escenario B (meta y ejecución).
+ * Comparativo: política anterior, nueva oficial y escenario de Misión (solo ejecución).
  * No cambia las fichas, el Equipo ni los Excel oficiales. Simulación. No es un pago oficial.
  */
 import { bloquear, candadoConfigurado, desbloquear, estaDesbloqueado } from "./candado.js";
-import { compararEscenariosCompleto, configMision, configMisionMetaYEjecucion } from "./escenarios.js";
+import { compararEscenariosCompleto, configMision, desglosePersonaCompleto } from "./escenarios.js";
 import { obtenerParametros } from "./parametros.js";
 import { lineasEncabezadoExport } from "./revision.js";
 import { avisoBreve, escaparHtml, nombreEsquema } from "./utilidades.js";
@@ -60,7 +60,7 @@ function cabecera(extra = "") {
     <div class="titulo-con-accion">
       <div>
         <h2 class="titulo-pagina">Comparación de escenarios</h2>
-        <p>Comparativo consolidado: política anterior, nueva oficial, Escenario A (ejecución) y Escenario B (meta y ejecución).</p>
+        <p>Política anterior, nueva oficial y escenario de Misión (solo ejecución al % de lo producido).</p>
       </div>
       ${extra}
     </div>`;
@@ -102,29 +102,114 @@ function filaHtml(item) {
     <td class="dinero">${moneda(item.nuevaA)}</td>
     <td>${marcaEsquema(item.esquemaA)} <strong class="dinero">${moneda(item.pagoA)}</strong></td>
     <td class="dinero ${claseDiferencia(item.difA)}">${firmado(item.difA)}</td>
-    <td class="num">${decimal(item.scoreB)}</td>
-    <td class="dinero">${moneda(item.nuevaB)}</td>
-    <td>${marcaEsquema(item.esquemaB)} <strong class="dinero">${moneda(item.pagoB)}</strong></td>
-    <td class="dinero ${claseDiferencia(item.difB)}">${firmado(item.difB)}</td>
   </tr>`;
 }
 
-function bloqueSustento(parametros) {
-  const t = parametros?.textosPolitica?.misionEscenarioB || {};
-  const numeral = String(t.numeral || "").trim();
-  const texto = t.texto || "Por completar: numeral de la política.";
+function formatearPaso(valor, tipo) {
+  if (valor === null || valor === undefined || Number.isNaN(valor)) return "—";
+  if (tipo === "pesos") return moneda(valor);
+  if (tipo === "factor") return textoFactor(valor);
+  if (tipo === "pct") return `${(Number(valor) * 100).toLocaleString("es-CO", { maximumFractionDigits: 1 })} %`;
+  if (tipo === "decimal") return decimal(valor);
+  if (tipo === "esquema") return nombreEsquema(valor);
+  return String(valor);
+}
+
+function celdaCambio(oficial, actual, tipo) {
+  const texto = formatearPaso(actual, tipo);
+  if (tipo === "esquema") {
+    const cambio = oficial !== actual;
+    return `<td class="${cambio ? "celda-cambio" : ""}">${escaparHtml(texto)}</td>`;
+  }
+  const a = oficial === null || oficial === undefined ? null : Number(oficial);
+  const b = actual === null || actual === undefined ? null : Number(actual);
+  const cambio = a !== null && b !== null && Math.abs(a - b) > 1e-9;
+  return `<td class="dinero ${cambio ? "celda-cambio" : ""}">${escaparHtml(texto)}</td>`;
+}
+
+function narracionPersona(item, factorA) {
+  const partes = [];
+  const scoreCaeA = item.scoreOficial != null && item.scoreA != null && item.scoreA < item.scoreOficial - 0.01;
+  if (scoreCaeA) {
+    partes.push(`El score baja de ${decimal(item.scoreOficial)} a ${decimal(item.scoreA)} porque Misión entra solo al ${textoFactor(factorA)} de lo producido y la meta no baja.`);
+  }
+  if (item.esquemaOficial !== item.esquemaA) {
+    partes.push(`Eso hace que el esquema ganador pase de «${nombreEsquema(item.esquemaOficial)}» a «${nombreEsquema(item.esquemaA)}».`);
+  } else if (Math.round(item.difA || 0) === 0) {
+    partes.push("El valor a pagar no cambia: el esquema anterior (igual en oficial y escenario) sigue ganando o el pago nuevo no se mueve.");
+  }
+  if (Math.round(item.difA || 0) !== 0) {
+    partes.push(`Resultado vs oficial: ${firmado(item.difA)}.`);
+  }
+  return partes.join(" ") || "Sin diferencia material frente al oficial.";
+}
+
+function htmlDesglosePersona(item, factorA) {
+  const desglose = desglosePersonaCompleto(item, { factorA });
+  const filas = desglose.pasos.map((paso) => `
+    <tr>
+      <th scope="row">
+        <span class="desglose-paso__titulo">${escaparHtml(paso.etiqueta)}</span>
+        <span class="desglose-paso__ayuda">${escaparHtml(paso.ayuda)}</span>
+      </th>
+      <td class="dinero">${escaparHtml(formatearPaso(paso.oficial, paso.tipo))}</td>
+      ${celdaCambio(paso.oficial, paso.a, paso.tipo)}
+    </tr>`).join("");
+  const abierto = Math.round(item.difA || 0) !== 0;
   return `
-    <article class="tarjeta">
-      <h2>Sustento Escenario B (meta y ejecución)</h2>
-      <p class="ayuda-campo">Editable en Parámetros › textos (numeral en amarillo). No redacta el liquidador el fundamento normativo.</p>
-      <p><span class="badge ${numeral ? "badge--neutro" : "badge--aviso"}">${escaparHtml(numeral || "Por completar: numeral de la política")}</span></p>
-      <p>${escaparHtml(texto)}</p>
-      <p class="ayuda-campo">Ajustar la meta no implica reducir en igual proporción las ventas realizadas; el escenario solo cambia cuánto pesa Misión dentro del indicador de ventas.</p>
-      <p class="ayuda-campo">Meta del director en B: ${parametros?.escenarios?.misionMetaYEjecucion?.aplicaMetaDirector ? "sí se escala" : "<strong>no se escala</strong> (supuesto pendiente de confirmar)"}.</p>
+    <details class="desglose-persona" ${abierto ? "open" : ""}>
+      <summary>
+        <span class="desglose-persona__nombre">${escaparHtml(item.nombre)}</span>
+        <span class="desglose-persona__deltas">
+          <span class="${claseDiferencia(item.difA)}">Δ ${firmado(item.difA)}</span>
+        </span>
+      </summary>
+      <p class="desglose-persona__narracion">${escaparHtml(narracionPersona(item, factorA))}</p>
+      <div class="tabla-scroll">
+        <table class="tabla tabla-desglose-escenario">
+          <thead>
+            <tr>
+              <th>Qué mira</th>
+              <th>Oficial</th>
+              <th>Escenario<br><small>ejecución ${textoFactor(factorA)}</small></th>
+            </tr>
+          </thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </div>
+    </details>`;
+}
+
+function bloqueGuia(comparacion) {
+  return `
+    <article class="tarjeta escenarios-guia">
+      <h2>Cómo leer la diferencia</h2>
+      <ol class="escenarios-guia__lista">
+        <li><strong>Misión producida</strong> (BASE del archivo) es la misma en oficial y en el escenario.</li>
+        <li>El escenario multiplica esa producción por ${textoFactor(comparacion.factorA)} solo dentro de la política nueva. La meta no baja → suele bajar el cumplimiento de Misión y el score.</li>
+        <li>El <strong>esquema anterior no cambia</strong>. En transición se paga el mayor entre anterior y nueva: por eso a veces el Δ es $ 0 aunque la «Nueva» sí se mueva.</li>
+      </ol>
+      <p class="ayuda-campo">Abre cada persona abajo para ver el paso a paso. Las celdas en amarillo suave son las que cambian frente al oficial.</p>
     </article>`;
 }
 
-function htmlDesbloqueado(comparacion, mes, parametros) {
+function bloqueDesglose(comparacion) {
+  return `
+    <article class="tarjeta" id="desglose-escenarios">
+      <div class="titulo-con-accion">
+        <div>
+          <h2>Desglose punto a punto</h2>
+          <p>Misma liquidación, paso a paso: qué entra de Misión, score, esquema y valor a pagar.</p>
+        </div>
+      </div>
+      ${bloqueGuia(comparacion)}
+      <div class="desglose-lista">
+        ${comparacion.filas.map((item) => htmlDesglosePersona(item, comparacion.factorA)).join("")}
+      </div>
+    </article>`;
+}
+
+function htmlDesbloqueado(comparacion, mes) {
   const { filas, total } = comparacion;
   const acciones = `<div class="acciones-tarjeta">
       <button type="button" class="boton" id="btn-exportar-escenarios">Exportar comparativo a Excel</button>
@@ -132,28 +217,24 @@ function htmlDesbloqueado(comparacion, mes, parametros) {
     </div>`;
   return `${cabecera(acciones)}
     <p class="aviso-escenario">${AVISO}</p>
-    <div class="kpis kpis--cuatro escenarios-kpis">
+    <div class="kpis kpis--tres escenarios-kpis">
       <article class="tarjeta kpi"><p class="kpi__etiqueta">Oficial a pagar</p><p class="kpi__valor">${moneda(total.oficial)}</p><p class="kpi__etiqueta">${escaparHtml(mesTitulo(mes))} · sin BTL</p></article>
-      <article class="tarjeta kpi"><p class="kpi__etiqueta">Escenario A (ejecución ${textoFactor(comparacion.factorA)})</p><p class="kpi__valor">${moneda(total.pagoA)}</p><p class="kpi__etiqueta">Δ ${firmado(total.difA)}</p></article>
-      <article class="tarjeta kpi"><p class="kpi__etiqueta">Escenario B (meta+ejec. ${textoFactor(comparacion.factorEjecucionB)})</p><p class="kpi__valor">${moneda(total.pagoB)}</p><p class="kpi__etiqueta">Δ ${firmado(total.difB)}</p></article>
-      <article class="tarjeta kpi"><p class="kpi__etiqueta">Factores</p><p class="kpi__valor" style="font-size:1rem">A ${textoFactor(comparacion.factorA)} · B ej. ${textoFactor(comparacion.factorEjecucionB)} / meta ${textoFactor(comparacion.factorMetaB)}</p><p class="kpi__etiqueta"><button type="button" class="enlace-boton" data-ir-panel="parametros">Parámetros › Escenarios</button></p></article>
+      <article class="tarjeta kpi"><p class="kpi__etiqueta">Escenario (ejecución ${textoFactor(comparacion.factorA)})</p><p class="kpi__valor">${moneda(total.pagoA)}</p><p class="kpi__etiqueta">Δ ${firmado(total.difA)}</p></article>
+      <article class="tarjeta kpi"><p class="kpi__etiqueta">Factor del escenario</p><p class="kpi__valor" style="font-size:1rem">${textoFactor(comparacion.factorA)}</p><p class="kpi__etiqueta"><button type="button" class="enlace-boton" data-ir-panel="parametros">Parámetros › Escenarios</button></p></article>
     </div>
-    ${bloqueSustento(parametros)}
     <article class="tarjeta">
       <div class="tabla-scroll">
-        <table class="tabla tabla-escenarios tabla-comparativo-completo">
+        <table class="tabla tabla-escenarios">
           <thead>
             <tr>
-              <th rowspan="2">Persona</th>
-              <th rowspan="2">Anterior</th>
-              <th rowspan="2">Nueva oficial</th>
-              <th rowspan="2">Oficial a pagar</th>
-              <th colspan="4" class="grupo-col">Escenario A (solo ejecución)</th>
-              <th colspan="4" class="grupo-col">Escenario B (meta y ejecución)</th>
-            </tr>
-            <tr>
-              <th>Score</th><th>Nueva</th><th>Se pagaría</th><th>Δ vs oficial</th>
-              <th>Score</th><th>Nueva</th><th>Se pagaría</th><th>Δ vs oficial</th>
+              <th>Persona</th>
+              <th>Anterior</th>
+              <th>Nueva oficial</th>
+              <th>Oficial a pagar</th>
+              <th>Score esc.</th>
+              <th>Nueva esc.</th>
+              <th>Se pagaría</th>
+              <th>Δ vs oficial</th>
             </tr>
           </thead>
           <tbody>${filas.map(filaHtml).join("")}</tbody>
@@ -166,18 +247,16 @@ function htmlDesbloqueado(comparacion, mes, parametros) {
               <td></td><td></td>
               <td class="dinero">${moneda(total.pagoA)}</td>
               <td class="dinero ${claseDiferencia(total.difA)}">${firmado(total.difA)}</td>
-              <td></td><td></td>
-              <td class="dinero">${moneda(total.pagoB)}</td>
-              <td class="dinero ${claseDiferencia(total.difB)}">${firmado(total.difB)}</td>
             </tr>
           </tfoot>
         </table>
       </div>
       <p class="ayuda-equipo">Sin BTL y sin ajustes manuales en la comparación. ${AVISO}</p>
-    </article>`;
+    </article>
+    ${bloqueDesglose(comparacion)}`;
 }
 
-/** Excel hoja Comparativo. */
+/** Excel hojas Comparativo + Desglose. */
 export function exportarComparacion(comparacion, mes) {
   if (!window.XLSX) {
     window.alert("No cargó la librería de Excel.");
@@ -191,38 +270,58 @@ export function exportarComparacion(comparacion, mes) {
     "Pago nueva oficial": redondo(item.nuevaOficial),
     "Oficial a pagar": redondo(item.oficial),
     "Esquema oficial": nombreEsquema(item.esquemaOficial || ""),
-    "Score A": dos(item.scoreA),
-    "Nueva A": redondo(item.nuevaA),
-    "Esquema A": nombreEsquema(item.esquemaA || ""),
-    "Pago A": redondo(item.pagoA),
-    "Δ A": redondo(item.difA),
-    "Score B": dos(item.scoreB),
-    "Nueva B": redondo(item.nuevaB),
-    "Esquema B": nombreEsquema(item.esquemaB || ""),
-    "Pago B": redondo(item.pagoB),
-    "Δ B": redondo(item.difB),
+    "Score escenario": dos(item.scoreA),
+    "Nueva escenario": redondo(item.nuevaA),
+    "Esquema escenario": nombreEsquema(item.esquemaA || ""),
+    "Pago escenario": redondo(item.pagoA),
+    "Δ vs oficial": redondo(item.difA),
   }));
   filas.push({
     Persona: "Total equipo",
     "Pago anterior": redondo(comparacion.total.anterior),
     "Pago nueva oficial": redondo(comparacion.total.nuevaOficial),
     "Oficial a pagar": redondo(comparacion.total.oficial),
-    "Pago A": redondo(comparacion.total.pagoA),
-    "Δ A": redondo(comparacion.total.difA),
-    "Pago B": redondo(comparacion.total.pagoB),
-    "Δ B": redondo(comparacion.total.difB),
+    "Pago escenario": redondo(comparacion.total.pagoA),
+    "Δ vs oficial": redondo(comparacion.total.difA),
   });
   const parametros = obtenerParametros();
   const encabezado = [
     ...lineasEncabezadoExport(parametros, mes).map((linea) => [linea]),
-    [`Comparativo consolidado · ${mesTitulo(mes)} · A ejecución ${textoFactor(comparacion.factorA)} · B meta ${textoFactor(comparacion.factorMetaB)} / ejecución ${textoFactor(comparacion.factorEjecucionB)}`],
-    [`Meta director en B: ${comparacion.aplicaMetaDirector ? "sí" : "no (pendiente)"}`],
+    [`Comparativo · ${mesTitulo(mes)} · ejecución ${textoFactor(comparacion.factorA)}`],
   ];
   const hoja = window.XLSX.utils.aoa_to_sheet(encabezado);
   window.XLSX.utils.sheet_add_json(hoja, filas, { origin: `A${encabezado.length + 2}` });
   window.XLSX.utils.sheet_add_aoa(hoja, [[lineasEncabezadoExport(parametros, mes)[0]]], { origin: `A${filas.length + encabezado.length + 4}` });
+
+  const filasDesglose = [];
+  const celdaExport = (valor, tipo) => {
+    if (valor === null || valor === undefined) return "";
+    if (tipo === "esquema") return nombreEsquema(valor);
+    if (tipo === "factor" || tipo === "pct") return valor;
+    if (tipo === "decimal") return dos(valor);
+    return redondo(valor);
+  };
+  comparacion.filas.forEach((persona) => {
+    const desglose = desglosePersonaCompleto(persona, { factorA: comparacion.factorA });
+    desglose.pasos.forEach((paso) => {
+      filasDesglose.push({
+        Persona: persona.nombre,
+        Paso: paso.etiqueta,
+        Oficial: celdaExport(paso.oficial, paso.tipo),
+        Escenario: celdaExport(paso.a, paso.tipo),
+        Ayuda: paso.ayuda,
+      });
+    });
+  });
+  const hojaDesglose = window.XLSX.utils.aoa_to_sheet([
+    ...lineasEncabezadoExport(parametros, mes).map((linea) => [linea]),
+    ["Desglose punto a punto Oficial · Escenario"],
+  ]);
+  window.XLSX.utils.sheet_add_json(hojaDesglose, filasDesglose, { origin: "A4" });
+
   const libro = window.XLSX.utils.book_new();
   window.XLSX.utils.book_append_sheet(libro, hoja, "Comparativo");
+  window.XLSX.utils.book_append_sheet(libro, hojaDesglose, "Desglose");
   window.XLSX.writeFile(libro, `comparativo_escenarios_${mes}.xlsx`);
 }
 
@@ -254,13 +353,12 @@ export function pintarEscenarios(entradas, parametros, liquidacion) {
     return;
   }
   const { factor } = configMision(parametros);
-  const cfgB = configMisionMetaYEjecucion(parametros);
-  if (factor === null || cfgB.factorEjecucion === null || cfgB.factorMeta === null) {
-    panel.innerHTML = `${cabecera()}<article class="tarjeta"><h2>Faltan factores del escenario</h2><p>Complétalos en Parámetros › Escenarios (A y B).</p><button type="button" class="boton" data-ir-panel="parametros">Ir a Parámetros</button><p class="aviso-escenario">${AVISO}</p></article>`;
+  if (factor === null) {
+    panel.innerHTML = `${cabecera()}<article class="tarjeta"><h2>Falta el factor del escenario</h2><p>Complétalo en Parámetros › Escenarios.</p><button type="button" class="boton" data-ir-panel="parametros">Ir a Parámetros</button><p class="aviso-escenario">${AVISO}</p></article>`;
   } else {
     try {
       ultimaComparacion = compararEscenariosCompleto(entradas, parametros, liquidacion);
-      panel.innerHTML = htmlDesbloqueado(ultimaComparacion, entradas.mes, parametros);
+      panel.innerHTML = htmlDesbloqueado(ultimaComparacion, entradas.mes);
     } catch (error) {
       panel.innerHTML = `${cabecera()}<article class="tarjeta"><h2>No se pudo armar el escenario</h2><p>${escaparHtml(error.message)}</p><p class="aviso-escenario">${AVISO}</p></article>`;
     }

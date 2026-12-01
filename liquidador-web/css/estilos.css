@@ -1728,6 +1728,19 @@ input.falta-utilidad {
     display: none !important;
   }
 
+  body.imprimir-director #panel-detalle {
+    display: none !important;
+  }
+
+  body.imprimir-director #panel-director,
+  body.imprimir-todas #panel-director {
+    display: block !important;
+  }
+
+  #panel-director .director-pantalla {
+    display: none !important;
+  }
+
   .ficha-impresion {
     display: block !important;
   }
@@ -4156,7 +4169,7 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
 /* ===== v23 · Impresión de fichas (carta vertical). Va al final para ganar a las reglas anteriores. ===== */
 @media print {
   /* Las cajas con scroll (main, body) partían el contenido en una sola página: en papel todo fluye. */
-  html, body, .app, main, #contenido, #panel-detalle, .panel {
+  html, body, .app, main, #contenido, #panel-detalle, #panel-director, .panel {
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
@@ -4172,6 +4185,11 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
   .ficha, .ficha:last-of-type { break-after: auto !important; margin: 0 !important; padding: 0 !important; }
   body.imprimir-todas .ficha ~ .ficha { break-before: page; }
   body:not(.imprimir-todas) .ficha-reposo { display: none !important; }
+  body.imprimir-todas #panel-director .ficha-impresion--director { break-before: page; }
+  body.imprimir-director #panel-detalle { display: none !important; }
+  body.imprimir-director #panel-director,
+  body.imprimir-todas #panel-director { display: block !important; }
+  #panel-director .director-pantalla { display: none !important; }
 
   .ficha-impresion { display: block !important; width: 100%; font-size: 9.5pt; }
   .ficha-impresion * { box-shadow: none !important; }
@@ -5009,6 +5027,7 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
   .candado-param__icono svg { width: 18px; height: 18px; }
 
   .kpis.kpis--cuatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpis.kpis--tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .escenarios-kpis .kpi__valor { font-variant-numeric: tabular-nums; }
   .escenarios-explicacion { margin-bottom: var(--espacio-4); padding: var(--espacio-3) var(--espacio-4); border-left: 3px solid var(--color-acento-oro); }
   .escenarios-explicacion p { margin: 0; line-height: 1.5; color: var(--color-neutro-800); }
@@ -5024,9 +5043,64 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
   .tabla-escenarios .dif-negativa { color: var(--color-peligro-700); }
   .tabla-escenarios .dif-positiva { color: var(--color-exito-700); }
   .tabla-escenarios .dif-cero { color: var(--color-neutro-500); }
+
+  .escenarios-guia { margin: 0 0 var(--espacio-4); }
+  .escenarios-guia__lista { margin: var(--espacio-2) 0 0; padding-left: var(--espacio-5); color: var(--color-neutro-800); line-height: 1.55; }
+  .escenarios-guia__lista li { margin-bottom: var(--espacio-2); }
+  .desglose-lista { display: grid; gap: var(--espacio-3); }
+  .desglose-persona {
+    border: 1px solid var(--borde-suave);
+    border-radius: var(--radio-md, 8px);
+    background: var(--color-neutro-0);
+    padding: 0;
+  }
+  .desglose-persona > summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--espacio-2);
+    padding: var(--espacio-3) var(--espacio-4);
+    font-weight: var(--peso-semibold);
+  }
+  .desglose-persona > summary::-webkit-details-marker { display: none; }
+  .desglose-persona > summary::before {
+    content: "▸";
+    color: var(--color-neutro-600);
+    margin-right: var(--espacio-2);
+  }
+  .desglose-persona[open] > summary::before { content: "▾"; }
+  .desglose-persona__nombre { flex: 1 1 auto; }
+  .desglose-persona__deltas { display: flex; gap: var(--espacio-3); font-variant-numeric: tabular-nums; font-size: var(--tipo-sm); }
+  .desglose-persona__narracion {
+    margin: 0;
+    padding: 0 var(--espacio-4) var(--espacio-3);
+    color: var(--color-neutro-700);
+    line-height: 1.5;
+    border-bottom: 1px solid var(--borde-suave);
+  }
+  .desglose-persona .tabla-scroll { padding: var(--espacio-3) var(--espacio-4) var(--espacio-4); }
+  .tabla-desglose-escenario th, .tabla-desglose-escenario td { vertical-align: top; }
+  .tabla-desglose-escenario thead th { text-align: right; white-space: nowrap; }
+  .tabla-desglose-escenario thead th:first-child,
+  .tabla-desglose-escenario tbody th { text-align: left; font-weight: var(--peso-medium); min-width: 14rem; }
+  .tabla-desglose-escenario thead th small { display: block; font-weight: var(--peso-regular); color: var(--color-neutro-600); }
+  .desglose-paso__titulo { display: block; }
+  .desglose-paso__ayuda { display: block; margin-top: 2px; font-size: var(--tipo-xs); font-weight: var(--peso-regular); color: var(--color-neutro-600); line-height: 1.35; }
+  .tabla-desglose-escenario td.celda-cambio {
+    background: var(--color-aviso-100);
+    box-shadow: inset 0 0 0 1px var(--color-aviso-200);
+    font-weight: var(--peso-semibold);
+  }
+}
+@media screen and (max-width: 800px) {
+  .desglose-persona__deltas { width: 100%; justify-content: flex-start; }
 }
 @media screen and (max-width: 1366px) {
   .kpis.kpis--cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis.kpis--tres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Pestaña Control (revisión, supuestos y pendientes) */

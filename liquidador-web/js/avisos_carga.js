@@ -60,7 +60,7 @@ export function analizarAvisosProduccion(filas, mes, parametros, extras = {}) {
   const cuentan = estadosCuentan(parametros);
   const conocidos = estadosConocidos(parametros);
 
-  // Misión NO CANCELADA (cuenta hoy en política nueva vía produccionMisionNueva).
+  // Misión no CANCELADA: no entra a la política nueva (regla: solo estados que cuentan).
   const misionNoCuentan = lista.filter((fila) => {
     if (!esMisionFila(fila, parametros) || vacio(fila.asesor)) return false;
     const e = normalizar(fila.estado || "");
@@ -69,14 +69,14 @@ export function analizarAvisosProduccion(filas, mes, parametros, extras = {}) {
   });
   if (misionNoCuentan.length) {
     const base = misionNoCuentan.reduce((s, f) => s + (Number(f.base) || 0), 0);
-    const texto = `Misión con estado distinto de los que cuentan: ${misionNoCuentan.length} línea(s), BASE $ ${Math.round(base).toLocaleString("es-CO")}. Hoy suman en política nueva; definir si deben contar.`;
+    const texto = `Misión con estado distinto de los que cuentan: ${misionNoCuentan.length} línea(s), BASE $ ${Math.round(base).toLocaleString("es-CO")}. No suman en política nueva (solo CANCELADA).`;
     textos.push(texto);
     casos.push({
       codigo: "misionNoCanceladaNueva",
       texto,
       impacto: base,
       quienDecide: "Comité / Dirección Comercial",
-      accion: "Definir si Misión con estado no cancelado cuenta en la política nueva",
+      accion: "Pasar a CANCELADA si deben entrar a Misión en la política nueva",
     });
   }
 

@@ -1,5 +1,5 @@
 /**
- * Pieza 5 / 5.1 — Pendientes y avisos de carga; correcciones apagadas.
+ * Pieza 5 / 5.1 — Pendientes y avisos de carga; Misión nueva solo CANCELADA.
  * node --test pruebas/pendientes_avisos.test.mjs
  */
 import { describe, it } from "node:test";
@@ -39,7 +39,7 @@ describe("registro de pendientes", () => {
     p.director = { ...p.director, ...directorSintetico() };
     const reg = registrarPendientes({ resultados: [], director: { avisos: [] }, btl: [] }, p, { avisosCarga: { casos: [] } });
     assert.equal(reg.sinPendientes, false);
-    assert.ok(reg.casos.some((c) => c.codigo === "tasaBtlAnterior" || c.codigo === "misionMeta" || c.codigo === "aplicaMetaDirector"));
+    assert.ok(reg.casos.some((c) => c.codigo === "tasaBtlAnterior" || c.codigo === "regla100BaseSocial"));
   });
 
   it("incluye Edu/AT sin margen y avisos de carga", () => {
@@ -63,24 +63,20 @@ describe("registro de pendientes", () => {
   });
 });
 
-describe("correcciones propuestas apagadas", () => {
-  it("con todo en false, produccionMisionNueva sigue sumando NO CANCELADA", () => {
+describe("misión política nueva solo CANCELADA", () => {
+  it("por defecto no suma NO CANCELADA", () => {
     const p = structuredClone(PARAMETROS_INICIALES);
-    assert.equal(p.correccionesPropuestas.misionNuevaSoloCuentan, false);
+    assert.equal(p.correccionesPropuestas.misionNuevaSoloCuentan, true);
     const comercial = comercialSintetico({ nombre: "NombreR", nombreFacturacion: "NombreR" });
     const filas = [
       { asesor: "NombreR", grupo: "Misión Internacional", cuenta: "41703001", base: 10_000_000, estado: ESTADO_OK, fecha: fecha(5), factura: "OK" },
       { asesor: "NombreR", grupo: "Misión Internacional", cuenta: "41703001", base: 5_000_000, estado: "NO CANCELADA", fecha: fecha(6), factura: "NO" },
     ];
     const a = produccionMisionNueva(filas, comercial, MES, p);
-    assert.equal(a.produccion, 15_000_000);
-    const pOn = structuredClone(p);
-    pOn.correccionesPropuestas.misionNuevaSoloCuentan = true;
-    const b = produccionMisionNueva(filas, comercial, MES, pOn);
-    assert.equal(b.produccion, 10_000_000);
+    assert.equal(a.produccion, 10_000_000);
   });
 
-  it("liquidarMes con flags apagados no cambia frente a copia sin bloque correcciones", () => {
+  it("liquidarMes con el resto de flags apagados no cambia el pagable", () => {
     const p = structuredClone(PARAMETROS_INICIALES);
     p.comerciales = [comercialSintetico({ nombre: "NombreS", nombreFacturacion: "NombreS" })];
     p.director = { ...p.director, ...directorSintetico() };
@@ -91,7 +87,9 @@ describe("correcciones propuestas apagadas", () => {
     }];
     const a = liquidarMes(filas, [], p, MES, new Map(), []);
     const p2 = structuredClone(p);
-    Object.keys(p2.correccionesPropuestas).forEach((k) => { p2.correccionesPropuestas[k] = false; });
+    Object.keys(p2.correccionesPropuestas).forEach((k) => {
+      if (k !== "misionNuevaSoloCuentan") p2.correccionesPropuestas[k] = false;
+    });
     const b = liquidarMes(filas, [], p2, MES, new Map(), []);
     assert.deepEqual(
       a.resultados.map((r) => r.transicion.pagada),

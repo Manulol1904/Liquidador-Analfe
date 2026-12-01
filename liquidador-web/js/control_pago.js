@@ -4,7 +4,7 @@
  * No cambia la liquidación oficial. Simulación. No es un pago oficial.
  */
 
-import { liquidarMes } from "./calculos.js";
+import { esCuentaAnticipo, liquidarMes } from "./calculos.js";
 
 function oficialDe(resultado, rol) {
   if (!resultado) return null;
@@ -74,10 +74,10 @@ export function clasificarPago(liquidacion, parametros, entradas) {
 
     candidatos.push(oficial);
 
-    // Margen sin validar → factorPorDefecto = 0
+    // Margen sin validar → factorPorDefecto = 0 (anticipos 27209 no entran: ya validados).
     if (supuestos.margenSinValidar?.activo !== false) {
       const tieneSinMargen = (resultado.detalleFacturas || []).some(
-        (f) => f.productoClave === "eduAt" && f.elegible && f.margenEvento === null
+        (f) => f.productoClave === "eduAt" && f.elegible && f.margenEvento === null && !esCuentaAnticipo(f.cuenta, parametros)
       );
       if (rol === "director" || tieneSinMargen) {
         const liq = reliquidarVariante(entradas, parametros, (p) => {
@@ -138,14 +138,7 @@ export function clasificarPago(liquidacion, parametros, entradas) {
       ));
     }
 
-    // misionMeta y regla100BaseSocial: sujetos a definición pero NO reducen noControvertido
-    if (supuestos.misionMeta?.activo !== false) {
-      motivos.push(motivo(
-        "misionMeta",
-        supuestos.misionMeta?.descripcion || "Escenario B Misión pendiente",
-        supuestos.misionMeta?.quienDecide || "Comité"
-      ));
-    }
+    // regla100BaseSocial: sujeto a definición pero NO reduce noControvertido
     if (supuestos.regla100BaseSocial?.activo !== false && parametros?.director?.regla100BaseSocial) {
       motivos.push(motivo(
         "regla100BaseSocial",

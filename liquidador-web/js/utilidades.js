@@ -18,6 +18,7 @@ const NOMBRES_PRODUCTO = [
   ["mision", "Misión internacional"],
   ["congreso", "Congreso"],
   ["cultural", "Actividad cultural"],
+  ["btlBolos", "BTL Bolos"],
   ["btl", "BTL"],
   ["otro", "Sin clasificar"],
 ];

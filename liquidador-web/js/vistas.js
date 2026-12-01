@@ -3,7 +3,7 @@
  * Los números salen de calculos.js.
  */
 
-import { encabezadoDe } from "./encabezados.js";
+import { encabezadoDe, encabezadoDirector } from "./encabezados.js";
 import { normalizar, obtenerControlHoja4, obtenerEventos, obtenerEventosProduccion, obtenerFacturacion, obtenerFacturaAEvento, obtenerProduccionDetalle, obtenerBtlEventos, textoClave } from "./carga.js";
 import { obtenerEventosBtlImportados } from "./btlArchivos.js";
 import { comisionBtlAnterior, describirTramo, detalleBtlAnteriorEvento, liquidarMes } from "./calculos.js";
@@ -271,8 +271,13 @@ function listaAvisos(avisos) {
   return `<ul class="advertencias lista-avisos">${avisos.map((aviso) => `<li>${escaparHtml(aviso)}</li>`).join("")}</ul>`;
 }
 
+/** En fichas no se muestran avisos de «% de comisión» (ruido operativo, no del pago). */
+function avisosParaFicha(avisos) {
+  return (avisos || []).filter((aviso) => !/% de comisión/i.test(String(aviso)));
+}
+
 function avisosAgrupados(avisos) {
-  const lista = avisos || [];
+  const lista = avisosParaFicha(avisos);
   const sinFecha = lista.filter((aviso) => aviso.includes("no tiene fecha"));
   const otros = lista.filter((aviso) => !aviso.includes("no tiene fecha"));
   const grupo = sinFecha.length
@@ -483,10 +488,7 @@ function notaBtlAparte(resultado) {
   const formula = tasa === null || tasa === undefined
     ? `${moneda(resultado.ingresoBtlAnterior)}`
     : `${porcentaje(tasa)} × ${moneda(resultado.ingresoBtlAnterior)} = ${moneda(resultado.btlAnterior)}`;
-  const aviso = resultado.btlAnteriorTasaSupuesta
-    ? ` <span class="badge badge--aviso">Tasa supuesta: el archivo no trae % de comisión</span>`
-    : "";
-  return `<p>BTL política anterior, aparte: ${formula} (no entra a la transición)${aviso}</p>`;
+  return `<p>BTL política anterior, aparte: ${formula} (no entra a la transición)</p>`;
 }
 
 function formulaBtlAnteriorHtml(resultado) {
@@ -605,8 +607,6 @@ function fichaTransicion(resultado) {
   const basico = resultado.comercial.basico;
   const conTransicion = basico === null || resultado.transicion.pagada === null ? null : basico + resultado.transicion.pagada;
   const paga = resultado.transicion.esquema === "nueva" || resultado.transicion.esquema === "anterior";
-  const numeralCls = fila.numeralVacio ? "campo-editable" : "campo-editable";
-  const numeralVal = parametros.textosPolitica?.transicion?.numeral || "";
   return `
     <article class="tarjeta">
       <h2>3. Comparativo y transición ${paga ? '<span class="badge badge--paga">Paga</span>' : ""}</h2>
@@ -617,8 +617,7 @@ function fichaTransicion(resultado) {
         <li><span>Se paga</span><span>${resultado.transicion.esquema === "pendiente" ? "Pendiente" : `<span class="badge badge--paga">${escaparHtml(nombreEsquema(resultado.transicion.esquema))}</span>`} <strong class="dinero">${moneda(resultado.transicion.pagada)}</strong></span></li>
         <li class="control-pago-ficha" data-nombre="${escaparHtml(resultado.nombre)}"><span>Pagable ya / pendiente</span><span class="ayuda-campo">Ver Equipo › Se puede pagar ya (propuesta de presentación)</span></li>
         <li><span>Por qué</span><span>${escaparHtml(fila.porQue)}</span></li>
-        <li><span>Regla (numeral)</span><span><input class="entrada ${numeralCls}" type="text" data-ruta="textosPolitica.transicion.numeral" data-tipo="texto" value="${escaparHtml(numeralVal)}" placeholder="Numeral por confirmar" aria-label="Numeral de la regla de transición"></span></li>
-        <li><span>Periodo</span><span>${fila.enPeriodo ? "Dentro de la transición" : "Fuera de la transición"} · BTL anterior ${parametros.anterior?.btlEntraTransicion ? "entra" : "no entra"} a la comparación</span></li>
+        <li><span>Periodo</span><span>${fila.enPeriodo ? "Dentro de la transición" : "Fuera de la transición"}</span></li>
         <li><span>Básico contractual</span><span class="dinero">${moneda(basico)}</span></li>
         <li><span>Básico + transición</span><span class="dinero">${moneda(conTransicion)}</span></li>
       </ul>
@@ -779,7 +778,9 @@ function fichaFacturas(resultado) {
 }
 
 function fichaAvisos(resultado) {
-  return `<article class="tarjeta aviso-caja"><details><summary>Avisos</summary>${avisosAgrupados(resultado.avisos) || "<p>No hay avisos.</p>"}</details></article>`;
+  const avisos = avisosParaFicha(resultado.avisos);
+  if (!avisos.length) return "";
+  return `<article class="tarjeta aviso-caja"><details><summary>Avisos (${avisos.length})</summary>${avisosAgrupados(avisos) || "<p>No hay avisos.</p>"}</details></article>`;
 }
 
 function lineaCurva() {
@@ -976,7 +977,7 @@ function fichaImpresion(resultado) {
   const filaMargenesMas = ocultosMargenes > 0 ? `<tr><td colspan="7">y ${ocultosMargenes} eventos más (ver pantalla)</td></tr>` : "";
   const basico = comercial.basico;
   const conTransicion = basico === null || resultado.transicion.pagada === null ? null : basico + resultado.transicion.pagada;
-  const avisos = resultado.avisos || [];
+  const avisos = avisosParaFicha(resultado.avisos);
   const bloque = (titulo, cuerpo, clase = "") => `<section class="bloque-imp${clase ? ` ${clase}` : ""}"><h2 class="bloque-imp__titulo">${titulo}</h2>${cuerpo}</section>`;
   return `
     <div class="ficha-impresion">
@@ -986,8 +987,7 @@ function fichaImpresion(resultado) {
           <p class="cabecera-imp__meta">${escaparHtml(meta)}</p>
         </div>
         <div class="cabecera-imp__aviso">
-          <strong>Simulación. No es un pago oficial.</strong>
-          <span>Liquidación de comisiones · ${escaparHtml(mesTitulo(mesActual()))}</span>
+          <strong>Reporte</strong>
         </div>
       </header>
       ${perfilCompensacion({ basico: comercial.basico, oportunidad: comercial.oportunidad, imr, maximo, esquema: resultado.transicion.esquema, conTransicion, imprimir: true })}
@@ -1017,21 +1017,288 @@ function fichaImpresion(resultado) {
     </div>`;
 }
 
+/** v25 · Tarjetas de pago del director para impresión (misma estructura que la ficha comercial). */
+function tarjetasPagoImpresionDirector(liquidacion) {
+  const director = liquidacion.director;
+  const parametros = obtenerParametros();
+  const esquema = director.transicion.esquema;
+  const anterior = director.anterior || {};
+  const pagoNuevo = director.elegido?.pago ?? null;
+  const eventos = liquidacion.btl || [];
+  const tarjeta = (titulo, monto, lineas, { paga = false, clase = "" } = {}) => `
+    <div class="pago-imp${paga ? " pago-imp--paga" : ""}${clase ? ` ${clase}` : ""}">
+      <p class="pago-imp__titulo">${escaparHtml(titulo)}${paga ? ' <span class="badge badge--paga">Paga</span>' : ""}</p>
+      <p class="pago-imp__monto">${monto}</p>
+      <ul class="pago-imp__lineas">${lineas.filter(Boolean).map(([a, b]) => `<li><span>${escaparHtml(a)}</span><span>${b}</span></li>`).join("")}</ul>
+    </div>`;
+  const basico = parametros.director.basico;
+  const oport = parametros.director.oportunidad;
+  const totalMes = basico === null || basico === undefined || pagoNuevo === null ? null : basico + pagoNuevo;
+  const nMision = Number(anterior.mision?.unidades ?? anterior.mision?.facturas) || 0;
+  const nueva = tarjeta("Política nueva", pagoNuevo === null ? "Pendiente" : moneda(pagoNuevo), [
+    ["Básico", moneda(basico)],
+    ["Oportunidad", moneda(oport)],
+    ["Score", director.elegido?.score === null || director.elegido?.score === undefined ? "Pendiente" : decimal(director.elegido.score, 2)],
+    ["Factor de pago", director.elegido?.factor === null || director.elegido?.factor === undefined ? "Pendiente" : porcentajeFactor(director.elegido.factor)],
+    ["Método", escaparHtml(NOMBRE_METODO[parametros.director.metodo] || parametros.director.metodo)],
+    ["Variable (oportunidad × factor)", moneda(pagoNuevo)],
+    ["Total del mes (básico + variable)", moneda(totalMes)],
+  ], { paga: esquema === "nueva" });
+  const ant = tarjeta("Esquema anterior", director.pagoAnterior === null || director.pagoAnterior === undefined ? "Pendiente" : moneda(director.pagoAnterior), [
+    ["Base Facturación (Edu/AT + Jornada)", moneda(anterior.baseFacturacion ?? anterior.base)],
+    nMision ? [`Misión (N × ${moneda(anterior.mision?.valorPorFactura)})`, `${nMision} × ${moneda(anterior.mision?.valorPorFactura)} = ${moneda(anterior.mision?.valor)}`] : null,
+    ["Base comisión", moneda(anterior.base)],
+    ["Tasa", porcentaje(anterior.tasa)],
+  ], { paga: esquema === "anterior" });
+  const diferencia = pagoNuevo === null || director.pagoAnterior === null ? null : pagoNuevo - director.pagoAnterior;
+  const claseDif = diferencia === null ? "" : diferencia < 0 ? "diferencia--negativa" : "diferencia--positiva";
+  const dif = tarjeta("Diferencia (nueva − anterior)", `<span class="diferencia ${claseDif}">${dineroFirmado(diferencia)}</span>`, [
+    ["Se paga", esquema === "pendiente" ? "Pendiente" : escaparHtml(nombreEsquema(esquema))],
+    ["Valor de la transición", moneda(director.pagoAjustado ?? director.transicion.pagada)],
+  ]);
+  let btl = "";
+  if (eventos.length) {
+    const pagoBtl = sumaNumeros(eventos, (item) => item.pagoDirector);
+    btl = tarjeta("BTL 5.11.5", moneda(pagoBtl), [
+      ["Eventos", String(eventos.length)],
+    ], { clase: "pago-imp--btl" });
+  }
+  return `<div class="pagos-imp pagos-imp--${eventos.length ? 4 : 3}">${nueva}${ant}${dif}${btl}</div>`;
+}
+
+function btlImpresionDirector(liquidacion) {
+  const eventos = liquidacion.btl || [];
+  if (!eventos.length) return `<p class="imp-nota">Sin eventos BTL este mes.</p>`;
+  const parametros = obtenerParametros();
+  const filas = eventos.map((item) => {
+    const r = resumenCondicionesBtl(item, "director");
+    const falta = faltaUtilidadPresupuestada(item);
+    const decide = item.margenDecide === "neto" ? item.margenNeto : item.margenBruto;
+    const anterior = item.evento?.origenBtl && Number.isFinite(Number(item.evento.ingreso))
+      ? comisionBtlAnterior(item.evento.ingreso, parametros.director.tasaBtlAnterior)
+      : null;
+    return `<tr>
+      <td>${escaparHtml(item.evento?.evento || "")}</td>
+      <td class="dinero">${moneda(item.evento?.ingreso)}</td>
+      <td class="dinero">${falta ? "Falta utilidad" : item.utilidad === undefined ? "Pendiente" : moneda(item.utilidad)}</td>
+      <td class="num">${item.cumplimiento === undefined ? "Pendiente" : porcentaje(item.cumplimiento)}</td>
+      <td class="num">${decide === undefined ? "Pendiente" : `${porcentaje(decide)} <small>${item.margenDecide === "neto" ? "neto" : "bruto"}</small>`}</td>
+      <td class="num">${item.porcentajeDirector === null || item.porcentajeDirector === undefined ? "Pendiente" : porcentaje(item.porcentajeDirector)}</td>
+      <td class="dinero">${moneda(anterior)}</td>
+      <td class="dinero"><strong>${falta ? "Pendiente" : moneda(item.pagoDirector)}</strong>${item.motivoDirector ? `<br><small>${escaparHtml(item.motivoDirector)}</small>` : ""}</td>
+      <td class="condiciones-imp">${escaparHtml(r.texto)}${r.badges ? ` ${r.badges}` : ""}</td>
+    </tr>`;
+  }).join("");
+  return `
+    <table class="tabla tabla-btl-imp">
+      <thead><tr><th>Evento</th><th>Ingreso</th><th>Utilidad real</th><th>Cumpl.</th><th>Margen</th><th>% director</th><th>Anterior <small>(informativo)</small></th><th>Bonificación</th><th>Condiciones</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table>`;
+}
+
+function tabla58Director(liquidacion) {
+  const director = liquidacion.director;
+  const parametros = obtenerParametros();
+  const pesos = parametros.pesos;
+  const tope = parametros.topeIndicador;
+  const puntos = director.puntos;
+  const diversificacion = puntos.serfiscal === null || puntos.innovacion === null ? null : puntos.serfiscal + puntos.innovacion;
+  const pesoDiversificacion = pesos.serfiscal + pesos.innovacion;
+  const pesoTotal = pesos.ventas + pesos.baseSocial + pesoDiversificacion + pesos.satisfaccion;
+  const score = director.elegido?.score ?? null;
+  const pagoNuevo = director.elegido?.pago ?? null;
+  const factor = director.elegido?.factor ?? null;
+  const crudo = (director.detalleVentas || []).reduce((suma, item) => suma + item.peso * (item.elegible ?? item.cumplimiento), 0);
+  const conTope = director.detalleVentas?.length ? Math.min(crudo, tope) : null;
+  const tipoBaseSocial = parametros.director?.regla100BaseSocial ? "regla100" : "ventas";
+  const fila = (nombre, peso, valor, cumplimiento, tipo) => `
+    <tr>
+      <td>${nombre}</td>
+      <td class="num">${decimal(peso, 0)}</td>
+      <td class="num">${decimal(peso * tope, 0)}</td>
+      <td class="num">${valor === null || valor === undefined ? "Pendiente" : decimal(valor, 2)}</td>
+      <td>${cumplimiento === null || cumplimiento === undefined ? "" : distintivo(cumplimiento, tipo)}</td>
+    </tr>`;
+  return `
+    ${tablaHtml(["Indicador", "Peso", `Máx. ${porcentaje(tope)}`, "Puntos", "Cumplimiento"], `
+      ${fila("Ventas del equipo", pesos.ventas, puntos.ventas, conTope, "ventas")}
+      ${fila("Base social", pesos.baseSocial, puntos.baseSocial, puntos.baseCumplimiento, tipoBaseSocial)}
+      ${fila("Diversificación e innovación", pesoDiversificacion, diversificacion, diversificacion === null ? null : diversificacion / pesoDiversificacion, "regla100")}
+      ${fila("Satisfacción", pesos.satisfaccion, puntos.satisfaccion, puntos.satisfaccion === null ? null : puntos.satisfaccion / pesos.satisfaccion, "regla100")}
+      ${fila("Total / score usado", pesoTotal, score, null, "ventas")}
+    `)}
+    <p class="imp-nota">Método: ${escaparHtml(NOMBRE_METODO[parametros.director.metodo] || parametros.director.metodo)}. Factor ${factor === null ? "Pendiente" : porcentajeFactor(factor)}. Variable (sin BTL): <strong>${moneda(pagoNuevo)}</strong>.</p>`;
+}
+
+function tablaIndicadoresImpresionDirector(liquidacion) {
+  const director = liquidacion.director;
+  const parametros = obtenerParametros();
+  const equipo = liquidacion.resultados || [];
+  const serMedidos = equipo.filter((item) => !item.neutrales.serfiscal);
+  const innMedidos = equipo.filter((item) => !item.neutrales.innovacion);
+  const satMedidos = equipo.filter((item) => !item.neutrales.satisfaccion);
+  const serProm = serMedidos.length ? serMedidos.reduce((t, i) => t + Number(i.comercial.serfiscal), 0) / serMedidos.length : null;
+  const satProm = satMedidos.length ? satMedidos.reduce((t, i) => t + Number(i.comercial.satisfaccion), 0) / satMedidos.length : null;
+  const div = director.puntos.serfiscal === null || director.puntos.innovacion === null
+    ? null
+    : director.puntos.serfiscal + director.puntos.innovacion;
+  const bloque = (titulo, pares) => `
+    <section class="bloque-imp">
+      <h2 class="bloque-imp__titulo">${titulo}</h2>
+      <table class="tabla tabla-concepto"><tbody>${pares.map(([nombre, valor]) => parConcepto(nombre, valor)).join("")}</tbody></table>
+    </section>`;
+  return `
+    <div class="tres-imp">
+      ${bloque("5.5 Base social del equipo", [
+        ["Cierre (suma)", director.puntos.baseCierre == null ? "Pendiente" : entero(director.puntos.baseCierre)],
+        ["Meta del director", director.puntos.baseMeta == null ? "Pendiente" : entero(director.puntos.baseMeta)],
+        ["Cumplimiento", director.puntos.baseCumplimiento == null ? "Pendiente" : porcentaje(director.puntos.baseCumplimiento)],
+        ["Puntos", director.puntos.baseSocial === null ? "Pendiente" : decimal(director.puntos.baseSocial, 2)],
+      ])}
+      ${bloque("5.6 Diversificación", [
+        ["SERFISCAL (promedio)", serProm === null ? "Sin medición" : `${decimal(serProm, 2)} %`],
+        ["Puntos SERFISCAL", `${decimal(director.puntos.serfiscal, 2)}${serProm === null ? " (neutral)" : ""}`],
+        ["Innovación con dato", `${innMedidos.length} de ${equipo.length}`],
+        ["Puntos innovación", `${decimal(director.puntos.innovacion, 2)}${innMedidos.length ? "" : " (neutral)"}`],
+        ["Total 5.6", div === null ? "Pendiente" : decimal(div, 2)],
+      ])}
+      ${bloque("5.7 Satisfacción", [
+        ["Promedio medidos", satProm === null ? "Sin medición" : decimal(satProm, 2)],
+        ["Esperada", escaparHtml(parametros.satisfaccionEsperada)],
+        ["Puntos", `${decimal(director.puntos.satisfaccion, 2)}${satProm === null ? " (neutral)" : ""}`],
+      ])}
+    </div>`;
+}
+
+/** Ficha imprimible del director: misma lógica visual que la de cada comercial. */
+function fichaImpresionDirector(liquidacion) {
+  const director = liquidacion.director;
+  const parametros = obtenerParametros();
+  const enc = encabezadoDirector(parametros.director);
+  const nombre = enc.nombreOficial || parametros.director.nombre || "Director comercial";
+  const pie = `Simulación. No es un pago oficial · ${escaparHtml(nombre)} · ${escaparHtml(mesTitulo(mesActual()))}`;
+  const meta = [enc.cargo || "Director comercial", enc.documento, mesTitulo(mesActual())].filter(Boolean).join(" · ");
+  const imr = parametros.director.basico === null || parametros.director.oportunidad === null
+    ? null
+    : parametros.director.basico + parametros.director.oportunidad;
+  const conTransicion = parametros.director.basico === null || director.transicion?.pagada === null || director.transicion?.pagada === undefined
+    ? null
+    : parametros.director.basico + director.transicion.pagada;
+  const score = director.elegido?.score ?? null;
+  const factor = director.elegido?.factor ?? null;
+  const pagoNuevo = director.elegido?.pago ?? null;
+  const avisos = avisosParaFicha(director.avisos);
+  const transicion = parametros.transicion || {};
+  const anterior = director.anterior || {};
+  const nMision = Number(anterior.mision?.unidades ?? anterior.mision?.facturas) || 0;
+  const equipo = liquidacion.resultados || [];
+  const filasEquipo = equipo.map((item) => `<tr>
+    <td>${escaparHtml(item.nombre)}</td>
+    <td class="num">${item.score === null || item.score === undefined ? "Pendiente" : decimal(item.score, 2)}</td>
+    <td class="dinero">${moneda(item.pagoAnterior)}</td>
+    <td class="dinero">${moneda(item.pagoNuevo)}</td>
+    <td>${escaparHtml(nombreEsquema(item.transicion?.esquema || ""))} <strong class="dinero">${moneda(item.pagoAjustado ?? item.transicion?.pagada)}</strong></td>
+  </tr>`).join("");
+  const bloque = (titulo, cuerpo, clase = "") => `<section class="bloque-imp${clase ? ` ${clase}` : ""}"><h2 class="bloque-imp__titulo">${titulo}</h2>${cuerpo}</section>`;
+  const politAnterior = `
+    <ul class="lista-concepto">
+      <li><span>Comisión anterior</span><span class="dinero">${moneda(anterior.comision)}</span></li>
+      <li><span>Base Facturación</span><span class="dinero">${moneda(anterior.baseFacturacion ?? anterior.base)}</span></li>
+      ${nMision ? `<li><span>Misión</span><span class="dinero">${nMision} × ${moneda(anterior.mision?.valorPorFactura)} = ${moneda(anterior.mision?.valor)}</span></li>` : ""}
+      <li><span>Base comisión</span><span class="dinero">${moneda(anterior.base)}</span></li>
+      <li><span>Tasa</span><span>${porcentaje(anterior.tasa)}</span></li>
+      ${director.btlAnterior !== null && director.btlAnterior !== undefined ? `<li><span>BTL anterior (informativo)</span><span class="dinero">${moneda(director.btlAnterior)}</span></li>` : ""}
+    </ul>`;
+  const politTransicion = `
+    <ul class="lista-concepto">
+      <li><span>Esquema que se paga</span><span>${director.transicion.esquema === "pendiente" ? "Pendiente" : `<span class="badge badge--paga">${escaparHtml(nombreEsquema(director.transicion.esquema))}</span>`}</span></li>
+      <li><span>Se paga</span><span class="dinero"><strong>${moneda(director.pagoAjustado ?? director.transicion.pagada)}</strong></span></li>
+    </ul>`;
+  return `
+    <div class="ficha-impresion ficha-impresion--director">
+      <header class="cabecera-imp">
+        <div class="cabecera-imp__quien">
+          <p class="cabecera-imp__nombre">${escaparHtml(nombre)}</p>
+          <p class="cabecera-imp__meta">${escaparHtml(meta)}</p>
+        </div>
+        <div class="cabecera-imp__aviso">
+          <strong>Reporte</strong>
+        </div>
+      </header>
+      ${perfilCompensacion({
+        basico: parametros.director.basico,
+        oportunidad: parametros.director.oportunidad,
+        imr,
+        maximo: cifrasPersona(parametros.director).maximo,
+        esquema: director.transicion?.esquema,
+        conTransicion,
+        imprimir: true,
+      })}
+      ${tarjetasPagoImpresionDirector(liquidacion)}
+      <p class="imp-nota">Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
+      ${bloque("5.8 Resultado del equipo", `${tabla58Director(liquidacion)}${curvaImpresion({ score, factor, pagoNuevo })}`, "bloque-imp--58")}
+      ${bloque("5.4 Ventas del equipo", `
+        ${tablaVentasPuntos({ detalle: director.detalleVentas, ventas: director.ventasEquipo, metas: director.metasEquipo, puntosVentas: director.puntos.ventas })}
+        <p class="imp-nota">Meta Edu/AT del director = Parámetros (${moneda(parametros.director.metaEduAtEquipo)}); Misión = suma de metas de comerciales. Meta Bolos director = ${moneda(parametros.btlBolos?.metaDirector)}.</p>
+      `, "bloque-imp--54")}
+      ${tablaIndicadoresImpresionDirector(liquidacion)}
+      ${bloque("5.11.5 Bonificación BTL", btlImpresionDirector(liquidacion), "bloque-imp--btl")}
+      <div class="dos-imp">
+        ${bloque("1. Política anterior", politAnterior)}
+        ${bloque(`3. Comparativo y transición ${director.transicion.esquema === "nueva" || director.transicion.esquema === "anterior" ? '<span class="badge badge--paga">Paga</span>' : ""}`, politTransicion)}
+      </div>
+      ${bloque("Equipo del mes", `<table class="tabla"><thead><tr><th>Comercial</th><th>Score</th><th>Anterior</th><th>Nueva</th><th>Se paga</th></tr></thead><tbody>${filasEquipo || '<tr><td colspan="5">Sin comerciales en el mes.</td></tr>'}</tbody></table>`)}
+      <div class="cierre-imp">
+        <div class="cierre-imp__fila">
+          ${avisos.length ? bloque(`Avisos (${avisos.length})`, listaAvisos(avisos), "bloque-imp--avisos") : "<div></div>"}
+          <div class="firmas-imp"><span>Elaboró</span><span>Revisó</span></div>
+        </div>
+        <p class="pie-ficha">${pie}</p>
+      </div>
+    </div>`;
+}
+
 function cambiarFicha(nombres, delta) {
   const indice = nombres.indexOf(comercialVisible);
   comercialVisible = nombres[(indice + delta + nombres.length) % nombres.length];
   pintarVistas();
 }
 
+function prepararPanelDirectorImpresion(activar) {
+  const panel = document.querySelector("#panel-director");
+  if (!panel) return;
+  if (activar) {
+    if (panel.dataset.impresionPrevHidden === undefined) {
+      panel.dataset.impresionPrevHidden = panel.hidden ? "1" : "0";
+    }
+    panel.hidden = false;
+    return;
+  }
+  if (panel.dataset.impresionPrevHidden === undefined) return;
+  panel.hidden = panel.dataset.impresionPrevHidden === "1";
+  delete panel.dataset.impresionPrevHidden;
+}
+
 function imprimirFichas(todas) {
   document.body.classList.toggle("imprimir-todas", todas);
   document.body.classList.toggle("imprimir-una", !todas);
   document.body.classList.toggle("imprimir-detalle", incluirDetalleImpresion);
+  document.body.classList.remove("imprimir-director");
+  if (todas) prepararPanelDirectorImpresion(true);
+  window.print();
+}
+
+function imprimirFichaDirector() {
+  document.body.classList.remove("imprimir-todas");
+  document.body.classList.add("imprimir-una", "imprimir-director");
+  document.body.classList.toggle("imprimir-detalle", incluirDetalleImpresion);
+  prepararPanelDirectorImpresion(true);
   window.print();
 }
 
 window.addEventListener("afterprint", () => {
-  document.body.classList.remove("imprimir-todas", "imprimir-una", "imprimir-detalle");
+  document.body.classList.remove("imprimir-todas", "imprimir-una", "imprimir-detalle", "imprimir-director");
+  prepararPanelDirectorImpresion(false);
 });
 
 function filasVentas(detalle) {
@@ -1140,19 +1407,19 @@ function encabezadoPagosDirector(liquidacion) {
   const diferencia = pagoNuevo === null || director.pagoAnterior === null ? null : pagoNuevo - director.pagoAnterior;
   const clase = diferencia === null ? "" : diferencia < 0 ? "diferencia--negativa" : "diferencia--positiva";
   const transicion = parametros.transicion || {};
+  const avisosDir = avisosParaFicha(director.avisos);
   return `
     <section class="encabezado-pagos" aria-label="Qué se paga este mes al director">
       <div class="encabezado-pagos__tarjetas">${tarjetaA}${tarjetaN}${tarjetaB}</div>
       <div class="franja-resumen barra-totales" role="group" aria-label="Resumen de la transición">
         <p><span>Diferencia (nueva − anterior)</span> <strong class="dinero diferencia ${clase}">${dineroFirmado(diferencia)}</strong></p>
         <p><span>Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}</span> <strong>el mayor de los dos</strong></p>
-        ${director.ajuste?.valor ? `<p><span>Ajuste${director.ajuste.mesReferencia ? ` (${escaparHtml(mesCorto(director.ajuste.mesReferencia))})` : ""}</span> <strong class="dinero">${dineroFirmado(director.ajuste.valor)}</strong></p>` : ""}
         <p><span>Se paga</span> <strong class="dinero">${moneda(director.pagoAjustado ?? director.transicion.pagada)}</strong></p>
       </div>
-      <details class="avisos-ficha avisos-ficha--linea">
-        <summary>Avisos (${(director.avisos || []).length})</summary>
-        ${avisosAgrupados(director.avisos) || "<p>No hay avisos.</p>"}
-      </details>
+      ${avisosDir.length ? `<details class="avisos-ficha avisos-ficha--linea">
+        <summary>Avisos (${avisosDir.length})</summary>
+        ${avisosAgrupados(avisosDir) || "<p>No hay avisos.</p>"}
+      </details>` : ""}
     </section>`;
 }
 
@@ -1230,9 +1497,9 @@ function seccionesDirector(liquidacion) {
   const s55 = `
     ${seccionDirector("5.5 Base social del equipo", `${pts(director.puntos.baseSocial)} de ${decimal(pesos.baseSocial, 0)} pts`, `
       ${tablaHtml(["Concepto", "Valor", "Cumplimiento", "Peso", "Puntos"], `
-        <tr><td>Base computable del equipo (suma de cierres)</td><td class="num">${director.puntos.baseCierre == null ? "Pendiente" : entero(director.puntos.baseCierre)}</td><td class="num" rowspan="2">${director.puntos.baseCumplimiento == null ? "Pendiente" : distintivo(director.puntos.baseCumplimiento, "regla100")}</td><td class="num" rowspan="2">${decimal(pesos.baseSocial, 0)}</td><td class="num" rowspan="2"><strong>${pts(director.puntos.baseSocial)}</strong></td></tr>
+        <tr><td>Base computable del equipo (suma de cierres)</td><td class="num">${director.puntos.baseCierre == null ? "Pendiente" : entero(director.puntos.baseCierre)}</td><td class="num" rowspan="2">${director.puntos.baseCumplimiento == null ? "Pendiente" : distintivo(director.puntos.baseCumplimiento, parametros.director?.regla100BaseSocial ? "regla100" : "ventas")}</td><td class="num" rowspan="2">${decimal(pesos.baseSocial, 0)}</td><td class="num" rowspan="2"><strong>${pts(director.puntos.baseSocial)}</strong></td></tr>
         <tr><td>Meta del director</td><td class="num">${director.puntos.baseMeta == null ? "Pendiente" : entero(director.puntos.baseMeta)}</td></tr>`)}
-      ${verFormula(`Puntos = ${decimal(pesos.baseSocial, 0)} × mín(suma de cierres ÷ meta; ${porcentaje(tope)}) con regla del 100 % (bajo 100 % → 0). Meta del director = Parámetros (${director.puntos.baseMeta == null ? "pendiente" : entero(director.puntos.baseMeta)}).`)}
+      ${verFormula(`Puntos = ${decimal(pesos.baseSocial, 0)} × mín(suma de cierres ÷ meta; ${porcentaje(tope)})${parametros.director?.regla100BaseSocial ? " con regla del 100 % (bajo 100 % → 0)" : " sin regla del 100 % (suma desde 0 %)"}. Meta del director = Parámetros (${director.puntos.baseMeta == null ? "pendiente" : entero(director.puntos.baseMeta)}).`)}
       <p class="ayuda-campo">Suma de cierres: Parámetros → Director. Meta: suma automática de las metas del mes de cada comercial.</p>
       <details class="detalle-equipo"><summary>Cómo se agrega desde el equipo</summary>${tablaPuntos(filasBase)}</details>`)}`;
 
@@ -1302,8 +1569,9 @@ function pintarDirector(liquidacion) {
   const notaRegla = parametros.director.regla100 ? "con regla del 100 %" : "sin regla del 100 %";
   const formulaBase = director.puntos.baseCierre == null
     ? "Base social pendiente."
-    : `Cierre ${entero(director.puntos.baseCierre)} de ${entero(director.puntos.baseMeta)} = ${porcentaje(director.puntos.baseCumplimiento)} → ${decimal(director.puntos.baseSocial, 2)} puntos (regla del 100 %)`;
-  const tipoBase = "regla100";
+    : `Cierre ${entero(director.puntos.baseCierre)} de ${entero(director.puntos.baseMeta)} = ${porcentaje(director.puntos.baseCumplimiento)} → ${decimal(director.puntos.baseSocial, 2)} puntos (${parametros.director?.regla100BaseSocial ? "regla del 100 %" : "sin regla del 100 %"})`;
+  const tipoBase = parametros.director.regla100 ? "regla100" : "ventas";
+  const tipoBaseSocial = parametros.director?.regla100BaseSocial ? "regla100" : "ventas";
   const pagoNuevo = director.elegido?.pago ?? director.transicion.pagada;
   const diferencia = pagoNuevo === null || director.pagoAnterior === null ? null : pagoNuevo - director.pagoAnterior;
   const imr = parametros.director.basico === null || parametros.director.oportunidad === null
@@ -1326,7 +1594,7 @@ function pintarDirector(liquidacion) {
   const tarjetaScoreDirector = bloqueScoreCurva({ etiqueta: "Score del equipo", score, factor });
   const indicadoresDirector = [
     { nombre: "Ventas", peso: pesos.ventas, puntos: director.puntos.ventas, cumplimiento: conTope, tipo: "ventas", neutral: false },
-    { nombre: "Base social", peso: pesos.baseSocial, puntos: director.puntos.baseSocial, cumplimiento: director.puntos.baseCumplimiento, tipo: "regla100", neutral: false },
+    { nombre: "Base social", peso: pesos.baseSocial, puntos: director.puntos.baseSocial, cumplimiento: director.puntos.baseCumplimiento, tipo: tipoBaseSocial, neutral: false },
     { nombre: "Diversificación e innovación", peso: pesoDiversificacion, puntos: diversificacion, cumplimiento: diversificacionNeutral ? null : diversificacion / pesoDiversificacion, tipo: tipoBase, neutral: diversificacionNeutral },
     { nombre: "Satisfacción", peso: pesos.satisfaccion, puntos: director.puntos.satisfaccion, cumplimiento: satisfaccionNeutral ? null : director.puntos.satisfaccion / pesos.satisfaccion, tipo: tipoBase, neutral: satisfaccionNeutral },
   ];
@@ -1356,75 +1624,80 @@ function pintarDirector(liquidacion) {
       </tr>`;
     }).join("");
   panel.innerHTML = `
-    <header class="cabecera-panel">
-      <div>
-        <h2 class="titulo-pagina">Director comercial · ${escaparHtml(mesTitulo(mesActual()))}</h2>
-        <p class="nota-cabecera">Política anterior ${moneda(director.anterior?.comision)} sobre ${moneda(director.anterior?.base)}, tasa ${porcentaje(director.anterior?.tasa)}. BTL anterior, aparte: ${moneda(director.btlAnterior)}. Método del score: ${escaparHtml(NOMBRE_METODO[metodo] || metodo)}.</p>
-        ${director.faltantes.length ? `<p class="nota-cabecera">Falta: ${escaparHtml(nombreVisible(director.faltantes.join(", ")))}.</p>` : ""}
-      </div>
-      <div class="cabecera-panel__derecha">
-        <div class="acciones-tarjeta no-imprimir">
-          <button type="button" class="boton" id="descargar-excel-director">Descargar Excel del director</button>
+    <div class="director-pantalla">
+      <header class="cabecera-panel">
+        <div>
+          <h2 class="titulo-pagina">Director comercial · ${escaparHtml(mesTitulo(mesActual()))}</h2>
+          <p class="nota-cabecera">Política anterior ${moneda(director.anterior?.comision)} sobre ${moneda(director.anterior?.base)}, tasa ${porcentaje(director.anterior?.tasa)}. BTL anterior, aparte: ${moneda(director.btlAnterior)}. Método del score: ${escaparHtml(NOMBRE_METODO[metodo] || metodo)}.</p>
+          ${director.faltantes.length ? `<p class="nota-cabecera">Falta: ${escaparHtml(nombreVisible(director.faltantes.join(", ")))}.</p>` : ""}
         </div>
-        <p class="ayuda-equipo">Simulación. No es un pago oficial. La clave del simulador se pide en «Exportar» y no se guarda.</p>
-      </div>
-    </header>
-    <section class="perfil-comp perfil-comp--director" aria-label="Perfil de compensación del director">
-      ${perfilCompensacion({
-        basico: parametros.director.basico,
-        oportunidad: parametros.director.oportunidad,
-        imr,
-        maximo: cifrasPersona(parametros.director).maximo,
-        esquema: director.transicion?.esquema,
-        conTransicion: parametros.director.basico === null || director.transicion?.pagada === null || director.transicion?.pagada === undefined ? null : parametros.director.basico + director.transicion.pagada,
-      })}
-    </section>
-    ${encabezadoPagosDirector(liquidacion)}
-    <div class="resumen-ficha">
-      ${tarjetaScoreDirector}
-      <article class="tarjeta indicadores-ficha">
-        <h2>Indicadores · 5.8</h2>
-        <div class="indicadores-mini">${miniDirector}</div>
-      </article>
-    </div>
-    <div class="director-layout">
-      <div class="director-layout__principal">
-        ${seccionesDirector(liquidacion)}
-        <details class="seccion">
-          <summary>Fórmulas y 5.8</summary>
-          ${tablaHtml(["Indicador", "Peso", `Máx. ${porcentaje(tope)}`, "Puntos", "Cumplimiento"], `
-            ${fila58("Ventas rentables y recaudadas", pesos.ventas, director.puntos.ventas, conTope, false, "ventas")}
-            ${fila58("Base social", pesos.baseSocial, director.puntos.baseSocial, director.puntos.baseCumplimiento, false, "regla100")}
-            ${fila58("Diversificación e innovación (SERFISCAL + innovación)", pesoDiversificacion, diversificacion, diversificacionNeutral ? null : diversificacion / pesoDiversificacion, diversificacionNeutral, tipoBase)}
-            ${fila58("Satisfacción", pesos.satisfaccion, director.puntos.satisfaccion, satisfaccionNeutral ? null : director.puntos.satisfaccion / pesos.satisfaccion, satisfaccionNeutral, tipoBase)}
-            ${fila58("Total", pesoTotal, totalIndicadores(director.puntos), null, false, "ventas")}
-          `)}
-          ${verFormula([formulaVentas, formulaBase, formulaPago])}
-        </details>
-        <details class="seccion">
-          <summary>Comparar métodos</summary>
-          <div class="rejilla-tarjetas">
-            ${bloqueMetodo("Totales del equipo", director.totales, metodo === "totales")}
-            ${bloqueMetodo("Promedio simple", director.promedio, metodo === "promedio")}
-            ${bloqueMetodo("Promedio ponderado por meta", director.ponderado, metodo === "ponderado")}
+        <div class="cabecera-panel__derecha">
+          <div class="acciones-tarjeta no-imprimir">
+            <button type="button" class="boton boton--primario" id="imprimir-ficha-director">Imprimir ficha</button>
+            <button type="button" class="boton" id="descargar-excel-director">Descargar Excel del director</button>
           </div>
-        </details>
-        <details class="seccion" open>
-          <summary>Política anterior · director</summary>
-          ${bloqueAnteriorDirector(director)}
-        </details>
-        ${seccionBtlDirector(liquidacion)}
-      </div>
-      <aside class="director-layout__lateral">
-        <article class="tarjeta">
-          <h2>Métodos del score</h2>
-          <table class="tabla tabla-metodos">
-            <thead><tr><th>Método</th><th>Score</th><th>Factor</th><th>Pago</th></tr></thead>
-            <tbody>${filasMetodos}</tbody>
-          </table>
+          <p class="ayuda-equipo">Simulación. No es un pago oficial. La clave del simulador se pide en «Exportar» y no se guarda.</p>
+        </div>
+      </header>
+      <section class="perfil-comp perfil-comp--director" aria-label="Perfil de compensación del director">
+        ${perfilCompensacion({
+          basico: parametros.director.basico,
+          oportunidad: parametros.director.oportunidad,
+          imr,
+          maximo: cifrasPersona(parametros.director).maximo,
+          esquema: director.transicion?.esquema,
+          conTransicion: parametros.director.basico === null || director.transicion?.pagada === null || director.transicion?.pagada === undefined ? null : parametros.director.basico + director.transicion.pagada,
+        })}
+      </section>
+      ${encabezadoPagosDirector(liquidacion)}
+      <div class="resumen-ficha">
+        ${tarjetaScoreDirector}
+        <article class="tarjeta indicadores-ficha">
+          <h2>Indicadores · 5.8</h2>
+          <div class="indicadores-mini">${miniDirector}</div>
         </article>
-      </aside>
-    </div>`;
+      </div>
+      <div class="director-layout">
+        <div class="director-layout__principal">
+          ${seccionesDirector(liquidacion)}
+          <details class="seccion">
+            <summary>Fórmulas y 5.8</summary>
+            ${tablaHtml(["Indicador", "Peso", `Máx. ${porcentaje(tope)}`, "Puntos", "Cumplimiento"], `
+              ${fila58("Ventas rentables y recaudadas", pesos.ventas, director.puntos.ventas, conTope, false, "ventas")}
+              ${fila58("Base social", pesos.baseSocial, director.puntos.baseSocial, director.puntos.baseCumplimiento, false, tipoBaseSocial)}
+              ${fila58("Diversificación e innovación (SERFISCAL + innovación)", pesoDiversificacion, diversificacion, diversificacionNeutral ? null : diversificacion / pesoDiversificacion, diversificacionNeutral, tipoBase)}
+              ${fila58("Satisfacción", pesos.satisfaccion, director.puntos.satisfaccion, satisfaccionNeutral ? null : director.puntos.satisfaccion / pesos.satisfaccion, satisfaccionNeutral, tipoBase)}
+              ${fila58("Total", pesoTotal, totalIndicadores(director.puntos), null, false, "ventas")}
+            `)}
+            ${verFormula([formulaVentas, formulaBase, formulaPago])}
+          </details>
+          <details class="seccion">
+            <summary>Comparar métodos</summary>
+            <div class="rejilla-tarjetas">
+              ${bloqueMetodo("Totales del equipo", director.totales, metodo === "totales")}
+              ${bloqueMetodo("Promedio simple", director.promedio, metodo === "promedio")}
+              ${bloqueMetodo("Promedio ponderado por meta", director.ponderado, metodo === "ponderado")}
+            </div>
+          </details>
+          <details class="seccion" open>
+            <summary>Política anterior · director</summary>
+            ${bloqueAnteriorDirector(director)}
+          </details>
+          ${seccionBtlDirector(liquidacion)}
+        </div>
+        <aside class="director-layout__lateral">
+          <article class="tarjeta">
+            <h2>Métodos del score</h2>
+            <table class="tabla tabla-metodos">
+              <thead><tr><th>Método</th><th>Score</th><th>Factor</th><th>Pago</th></tr></thead>
+              <tbody>${filasMetodos}</tbody>
+            </table>
+          </article>
+        </aside>
+      </div>
+    </div>
+    ${fichaImpresionDirector(liquidacion)}`;
+  panel.querySelector("#imprimir-ficha-director")?.addEventListener("click", () => imprimirFichaDirector());
   panel.querySelector("#descargar-excel-director")?.addEventListener("click", (evento) => bajarExcel(DIRECTOR_EXCEL, liquidacion, false, evento.currentTarget));
   conectarCondicionesBtl(panel, liquidacion);
   panel.querySelectorAll("[data-ir]").forEach((boton) => {
@@ -1653,11 +1926,12 @@ function pintarExportar(liquidacion) {
       </article>
       <article class="tarjeta">
         <h2>Imprimir fichas</h2>
-        <p>Imprime la ficha de cada comercial del mes, o solo la de uno.</p>
+        <p>Imprime la ficha de cada comercial, la del director, o todas.</p>
         <label class="casilla-impresion"><input type="checkbox" id="exportar-detalle" ${incluirDetalleImpresion ? "checked" : ""}> Incluir detalle de facturas</label>
         <label>Comercial <select class="campo-editable" id="exportar-comercial" aria-label="Comercial">${opciones}</select></label>
         <div class="acciones-tarjeta">
           <button type="button" class="boton" id="exportar-imprimir-una">Imprimir ficha</button>
+          <button type="button" class="boton" id="exportar-imprimir-director">Imprimir ficha del director</button>
           <button type="button" class="boton" id="exportar-imprimir-todas">Imprimir todas las fichas</button>
         </div>
       </article>
@@ -1684,6 +1958,10 @@ function pintarExportar(liquidacion) {
     });
   });
   panel.querySelector("#exportar-imprimir-todas").addEventListener("click", () => imprimirFichas(true));
+  panel.querySelector("#exportar-imprimir-director").addEventListener("click", () => {
+    pintarDirector(liquidacion);
+    imprimirFichaDirector();
+  });
   panel.querySelector("#exportar-imprimir-una").addEventListener("click", () => {
     comercialVisible = panel.querySelector("#exportar-comercial").value;
     pintarDetalle(liquidacion);
@@ -1740,7 +2018,7 @@ function tabla58(resultado, imprimir = false) {
   return `
     ${tablaHtml(["Indicador", "Peso", `Máx. ${porcentaje(tope)}`, "Puntos", "Cumplimiento"], `
           ${fila("Ventas rentables y recaudadas", pesos.ventas, puntos.ventas, resultado.cumplimientoConTope, "ventas")}
-          ${fila("Base social", pesos.baseSocial, puntos.baseSocial, resultado.baseSocial?.neutral ? null : resultado.baseSocial?.cumplimiento, "regla100")}
+          ${fila("Base social", pesos.baseSocial, puntos.baseSocial, resultado.baseSocial?.neutral ? null : resultado.baseSocial?.cumplimiento, parametros.director?.regla100BaseSocial ? "regla100" : "ventas")}
           ${fila("Diversificación e innovación (SERFISCAL + innovación)", pesoDiversificacion, diversificacion, resultado.neutrales.serfiscal && resultado.neutrales.innovacion ? null : diversificacion / pesoDiversificacion, "regla100")}
           ${fila("Satisfacción", pesos.satisfaccion, puntos.satisfaccion, resultado.neutrales.satisfaccion ? null : resultado.satisfaccion?.cumplimiento, "regla100")}
           ${fila("Total", pesoTotal, resultado.score, null, "ventas")}
@@ -1825,7 +2103,7 @@ function miniIndicadores(resultado) {
   const neutroDiversificacion = resultado.neutrales.serfiscal && resultado.neutrales.innovacion;
   const indicadores = [
     { clave: "54", nombre: "Ventas", peso: pesos.ventas, puntos: puntos.ventas, cumplimiento: resultado.cumplimientoConTope, tipo: "ventas", neutral: false },
-    { clave: "55", nombre: "Base social", peso: pesos.baseSocial, puntos: puntos.baseSocial, cumplimiento: resultado.baseSocial?.neutral ? null : resultado.baseSocial?.cumplimiento, tipo: "regla100", neutral: Boolean(resultado.baseSocial?.neutral) },
+    { clave: "55", nombre: "Base social", peso: pesos.baseSocial, puntos: puntos.baseSocial, cumplimiento: resultado.baseSocial?.neutral ? null : resultado.baseSocial?.cumplimiento, tipo: parametros.director?.regla100BaseSocial ? "regla100" : "ventas", neutral: Boolean(resultado.baseSocial?.neutral) },
     { clave: "56", nombre: "Diversificación", peso: pesoDiversificacion, puntos: diversificacion, cumplimiento: neutroDiversificacion ? null : diversificacion / pesoDiversificacion, tipo: "regla100", neutral: Boolean(neutroDiversificacion) },
     { clave: "57", nombre: "Satisfacción", peso: pesos.satisfaccion, puntos: puntos.satisfaccion, cumplimiento: resultado.neutrales.satisfaccion ? null : resultado.satisfaccion?.cumplimiento, tipo: "regla100", neutral: Boolean(resultado.neutrales.satisfaccion) },
   ];
@@ -2049,14 +2327,9 @@ function tarjetaBtl(resultado) {
 function encabezadoPagos(resultado) {
   const transicion = obtenerParametros().transicion || {};
   const clase = resultado.diferencia === null ? "" : resultado.diferencia < 0 ? "diferencia--negativa" : "diferencia--positiva";
-  const basico = resultado.comercial.basico;
   const sePaga = resultado.pagoAjustado ?? resultado.transicion.pagada;
-  const conTransicion = basico === null || sePaga === null ? null : basico + sePaga;
-  const avisos = resultado.avisos || [];
+  const avisos = avisosParaFicha(resultado.avisos);
   const diferencia = resultado.comercial?.tieneEsquemaAnterior === false ? "No aplica" : dineroFirmado(resultado.diferencia);
-  const ajusteLinea = resultado.ajuste?.valor
-    ? `<p><span>Ajuste${resultado.ajuste.mesReferencia ? ` (${escaparHtml(mesCorto(resultado.ajuste.mesReferencia))})` : ""}</span> <strong class="dinero">${dineroFirmado(resultado.ajuste.valor)}</strong></p>`
-    : "";
   return `
     <section class="encabezado-pagos" aria-label="Qué se paga este mes">
       <div class="encabezado-pagos__tarjetas">
@@ -2067,13 +2340,12 @@ function encabezadoPagos(resultado) {
       <div class="franja-resumen barra-totales" role="group" aria-label="Resumen de la transición">
         <p><span>Diferencia (nueva − anterior)</span> <strong class="dinero diferencia ${clase}">${diferencia}</strong></p>
         <p><span>Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}</span> <strong>el mayor de los dos</strong></p>
-        ${ajusteLinea}
-        <p><span>Básico + se paga</span> <strong class="dinero">${moneda(conTransicion)}</strong></p>
+        <p><span>Se paga</span> <strong class="dinero">${moneda(sePaga)}</strong></p>
       </div>
-      <details class="avisos-ficha avisos-ficha--linea">
+      ${avisos.length ? `<details class="avisos-ficha avisos-ficha--linea">
         <summary>Avisos (${avisos.length})</summary>
         ${avisosAgrupados(avisos) || "<p>No hay avisos.</p>"}
-      </details>
+      </details>` : ""}
     </section>`;
 }
 
@@ -2088,23 +2360,16 @@ function listaTransicionPantalla(resultado) {
   const clase = resultado.diferencia === null ? "" : resultado.diferencia < 0 ? "diferencia--negativa" : "diferencia--positiva";
   const basico = resultado.comercial.basico;
   const conTransicion = basico === null || resultado.transicion.pagada === null ? null : basico + resultado.transicion.pagada;
-  const conAjuste = basico === null || resultado.pagoAjustado === null ? null : basico + resultado.pagoAjustado;
-  const numeralVal = parametros.textosPolitica?.transicion?.numeral || "";
   return `
     <ul class="lista-concepto">
       <li><span>Comisión anterior</span><span class="dinero">${moneda(resultado.pagoAnterior)}</span></li>
       <li><span>Política nueva, sin BTL</span><span class="dinero">${moneda(resultado.pagoNuevo)}</span></li>
       <li><span>Diferencia (nueva − anterior)</span><span class="dinero diferencia ${clase}">${dineroFirmado(resultado.diferencia)}</span></li>
       <li><span>Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}</span><span>${fila.enPeriodo ? "el mayor de los dos" : "fuera del periodo → política nueva"}</span></li>
-      <li><span>Se paga (antes de ajuste)</span><span>${resultado.transicion.esquema === "pendiente" ? "Pendiente" : `<span class="badge badge--paga">${escaparHtml(nombreEsquema(resultado.transicion.esquema))}</span>`} <strong class="dinero">${moneda(resultado.transicion.pagada)}</strong></span></li>
+      <li><span>Se paga</span><span>${resultado.transicion.esquema === "pendiente" ? "Pendiente" : `<span class="badge badge--paga">${escaparHtml(nombreEsquema(resultado.transicion.esquema))}</span>`} <strong class="dinero">${moneda(resultado.pagoAjustado ?? resultado.transicion.pagada)}</strong></span></li>
       <li><span>Por qué</span><span>${escaparHtml(fila.porQue)}</span></li>
-      <li><span>Regla (numeral)</span><span><input class="entrada campo-editable" type="text" data-ruta="textosPolitica.transicion.numeral" data-tipo="texto" value="${escaparHtml(numeralVal)}" placeholder="Numeral por confirmar" aria-label="Numeral de la regla de transición"> <span class="badge ${fila.numeralVacio ? "badge--aviso" : "badge--neutro"}">${escaparHtml(fila.reglaNumeral)}</span></span></li>
-      <li><span>BTL anterior en transición</span><span>${parametros.anterior?.btlEntraTransicion ? "Sí entra" : "No entra (informativo)"}</span></li>
-      <li><span>Ajuste / reliquidación</span><span class="dinero">${dineroFirmado(resultado.ajuste?.valor)}</span></li>
-      <li><span>Se paga (con ajuste)</span><span class="dinero"><strong>${moneda(resultado.pagoAjustado)}</strong></span></li>
       <li><span>Básico contractual</span><span class="dinero">${moneda(basico)}</span></li>
       <li><span>Básico + transición</span><span class="dinero">${moneda(conTransicion)}</span></li>
-      <li><span>Básico + se paga (con ajuste)</span><span class="dinero">${moneda(conAjuste)}</span></li>
     </ul>`;
 }
 
@@ -2158,7 +2423,7 @@ function tablaVentasPuntos({ detalle, ventas, metas, puntosVentas, claves }) {
   const parametros = obtenerParametros();
   const pesoVentas = parametros.pesos.ventas;
   const item = (clave) => (detalle || []).find((fila) => fila.producto === clave);
-  const lista = claves || ["eduAt", "mision", "congreso", "cultural"];
+  const lista = claves || ["eduAt", "mision", "congreso", "cultural", "btlBolos"];
   let hayExceso = false;
   const filas = lista.map((clave) => {
     const dato = item(clave);
@@ -2215,7 +2480,7 @@ function cuerpoVentas(resultado, imprimir = false) {
       factor: edu.factorReconocimiento,
       ventaReconocida: edu.ventaReconocida,
     })}
-    <p class="nota-mision">Misión Internacional (hoja Misión Int. / Producción · suma de BASE): ${mision.facturas ?? 0} líneas · venta reconocida ${moneda(mision.ventaReconocida)}.</p>`;
+    <p class="nota-mision">Misión Internacional (hoja Misión Int. / Producción · solo CANCELADA · suma de BASE): ${mision.facturas ?? 0} líneas · venta reconocida ${moneda(mision.ventaReconocida)}.</p>`;
 }
 
 /** v23 · Bandas de margen de Parámetros (sin valores quemados): menor al umbral bajo, entre umbrales, mayor al alto. */
@@ -2300,8 +2565,8 @@ function seccionBase(resultado) {
     ? "Neutral: primer mes"
     : base.cierre === null
       ? "Pendiente"
-      : `Cierre = base + ingresos − retiros = ${entero(base.cierre)}. Meta = ${entero(base.meta)}. Cumplimiento ${porcentaje(base.cumplimiento)}. Puntos = peso × mín(cumplimiento; tope) = ${decimal(resultado.puntos.baseSocial, 2)} (regla del 100 %: bajo 100 % → 0).`;
-  const resultadoBase = base.neutral ? "Neutral: primer mes" : `${distintivo(base.cumplimiento, "ventas")} ${barraCumplimiento(base.cumplimiento)}`;
+      : `Cierre = base + ingresos − retiros = ${entero(base.cierre)}. Meta = ${entero(base.meta)}. Cumplimiento ${porcentaje(base.cumplimiento)}. Puntos = peso × mín(cumplimiento; tope) = ${decimal(resultado.puntos.baseSocial, 2)}${parametros.director?.regla100BaseSocial ? " (regla del 100 %: bajo 100 % → 0)" : " (sin regla del 100 %: suma desde 0 %)"}.`;
+  const resultadoBase = base.neutral ? "Neutral: primer mes" : `${distintivo(base.cumplimiento, parametros.director?.regla100BaseSocial ? "regla100" : "ventas")} ${barraCumplimiento(base.cumplimiento)}`;
   const cumplimientoTexto = base.cumplimiento === null || base.cumplimiento === undefined ? "Pendiente" : porcentaje(base.cumplimiento);
   const puntosTexto = resultado.puntos.baseSocial === null ? "Pendiente" : `${decimal(resultado.puntos.baseSocial, 2)} de ${parametros.pesos.baseSocial} pts`;
   const resumen = base.neutral
@@ -2737,8 +3002,8 @@ function htmlControlPagoEquipo(liquidacion, entradas) {
     </tr>`).join("");
   return `
     <div class="kpis kpis--dos control-pago-kpis">
-      <article class="tarjeta kpi kpi--exito"><p class="kpi__etiqueta">Se puede pagar ya</p><p class="kpi__valor">${moneda(control.total.noControvertido)}</p><p class="kpi__etiqueta">No controvertido (propuesta)</p></article>
-      <article class="tarjeta kpi kpi--aviso"><p class="kpi__etiqueta">Pendiente de definición</p><p class="kpi__valor">${moneda(control.total.sujetoADefinicion)}</p><p class="kpi__etiqueta">Oficial − no controvertido</p></article>
+      <article class="tarjeta kpi kpi--exito"><p class="kpi__etiqueta">Se puede pagar ya</p><p class="kpi__valor">${moneda(control.total.noControvertido)}</p></article>
+      <article class="tarjeta kpi kpi--aviso"><p class="kpi__etiqueta">Pendiente de definición</p><p class="kpi__valor">${moneda(control.total.sujetoADefinicion)}</p><p class="kpi__etiqueta">(no recaudado o sin margen)</p></article>
     </div>
     <p class="ayuda-campo">${escaparHtml(control.etiqueta)}</p>
     <details class="control-pago-detalle">

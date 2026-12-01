@@ -1,0 +1,109 @@
+/**
+ * BTL Bolos: venta Excel, meta fija (Tatiana/Hernando), anterior solo Tatiana.
+ * node --test pruebas/btl_bolos_54.test.mjs
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  esBtlBolos,
+  produccionBtlBolos,
+  metaBtlBolosDelMes,
+  liquidarComercial,
+  produccionAnterior,
+  produccionTotalMes,
+  metodosDirector,
+} from "../js/calculos.js";
+import { PARAMETROS_INICIALES } from "../js/parametros.js";
+import { comercialSintetico } from "./fixtures/equipo_sintetico.mjs";
+
+const MES = "2026-10";
+const fecha = (dia) => new Date(Date.UTC(2026, 9, dia, 5, 0, 0));
+const ESTADO = PARAMETROS_INICIALES.estados.cuentan[0];
+
+function comercialBog(nombre, extras = {}) {
+  return comercialSintetico({
+    nombre,
+    nombreFacturacion: nombre,
+    metas: {
+      [MES]: { eduAt: 39_000_000, mision: 49_600_000, congreso: 0 },
+      "2026-11": { eduAt: null, mision: 0, congreso: null },
+      "2026-12": { eduAt: null, mision: 0, congreso: null },
+    },
+    ...extras,
+  });
+}
+
+describe("BTL Bolos en 5.4 y anterior", () => {
+  it("detecta cuenta Bolos y meta 5M", () => {
+    assert.equal(esBtlBolos({ grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos" }, PARAMETROS_INICIALES), true);
+    assert.equal(PARAMETROS_INICIALES.btlBolos.meta, 5_000_000);
+  });
+
+  it("meta solo con marca btlBolos (Leidy sin marca = 0)", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    assert.equal(metaBtlBolosDelMes({ nombre: "A", btlBolos: true }, MES, p), 5_000_000);
+    assert.equal(metaBtlBolosDelMes({ nombre: "Leidy", btlBolos: false }, MES, p), 0);
+  });
+
+  it("venta desde Excel; meta fija aunque venta 0", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    const comercial = comercialBog("NombreBog", { btlBolos: true });
+    const r0 = liquidarComercial(comercial, [], MES, p, new Map(), new Map(), [], []);
+    assert.equal(r0.ventas.btlBolos, 0);
+    assert.equal(r0.metas.btlBolos, 5_000_000);
+
+    const filas = [{
+      elegida: true, hoja: "Facturacion ", asesor: "NombreBog", grupo: "BTL",
+      cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 3_200_000,
+      fecha: fecha(15), estado: ESTADO, factura: "B1",
+    }];
+    const r = liquidarComercial(comercial, filas, MES, p, new Map(), new Map(), [], []);
+    assert.equal(r.ventas.btlBolos, 3_200_000);
+    assert.equal(r.metas.btlBolos, 5_000_000);
+  });
+
+  it("director 5.4: meta Bolos fija 15M", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    assert.equal(p.btlBolos.metaDirector, 15_000_000);
+    const t = liquidarComercial(comercialBog("T", { btlBolos: true }), [], MES, p, new Map(), new Map(), [], []);
+    const h = liquidarComercial(comercialBog("H", { btlBolos: true }), [], MES, p, new Map(), new Map(), [], []);
+    const dir = metodosDirector([t, h], p, MES, {});
+    assert.equal(dir.metasEquipo.btlBolos, 15_000_000);
+    assert.ok((dir.detalleVentas || []).some((d) => d.producto === "btlBolos"));
+  });
+
+  it("Tatiana: Bolos entra a producción del esquema anterior", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    const tatiana = comercialBog("Tatiana", { btlBolos: true, btlBolosAnterior: true });
+    const hernando = comercialBog("Hernando", { btlBolos: true, btlBolosAnterior: false });
+    const filasT = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "Educación", cuenta: "41601103", base: 10_000_000, fecha: fecha(10), estado: ESTADO, factura: "E1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 4_500_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS" },
+    ];
+    const filasH = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "Educación", cuenta: "41601103", base: 10_000_000, fecha: fecha(10), estado: ESTADO, factura: "E2" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 4_500_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS-H" },
+    ];
+    const antT = produccionAnterior(filasT, tatiana, MES, p);
+    const antH = produccionAnterior(filasH, hernando, MES, p);
+    assert.equal(antT.produccionBase, 14_500_000);
+    assert.ok(antT.lineas.some((f) => f.factura === "BOLOS"));
+    assert.equal(antH.produccionBase, 10_000_000);
+    assert.equal(antH.lineas.some((f) => f.factura === "BOLOS-H"), false);
+  });
+
+  it("director: Bolos suman al total de producción esquema anterior", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    const filas = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "Educación", cuenta: "41601103", base: 10_000_000, fecha: fecha(10), estado: ESTADO, factura: "E1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 4_500_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 2_000_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS-H" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Otro", grupo: "BTL", cuenta: "41702003 Eventos Fiestas", base: 3_000_000, fecha: fecha(12), estado: ESTADO, factura: "BTL-X" },
+    ];
+    const total = produccionTotalMes(filas, MES, p);
+    assert.equal(total.base, 10_000_000 + 4_500_000 + 2_000_000);
+    assert.ok(total.lineas.some((f) => f.factura === "BOLOS"));
+    assert.ok(total.lineas.some((f) => f.factura === "BOLOS-H"));
+    assert.equal(total.lineas.some((f) => f.factura === "BTL-X"), false);
+  });
+});

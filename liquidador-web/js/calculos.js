@@ -325,25 +325,30 @@ export function esJornadaAnalfista(fila, parametros) {
 
 /**
  * Filas de Facturación que suman a la producción del esquema anterior.
- * Fuera: Misión (va por CANTIDAD × valor fijo), BTL, cultural y Jornada Analfista (esta va a la política nueva).
+ * Fuera: Misión (va por CANTIDAD × valor fijo), BTL genérico, cultural y Jornada Analfista.
+ * Excepción: BTL Bolos si el comercial tiene btlBolosAnterior (p. ej. Tatiana).
  */
-export function cuentaEnProduccionAnterior(fila, parametros) {
+export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
   if (esJornadaAnalfista(fila, parametros)) return false;
   const producto = clasificarProducto(fila?.grupo, fila?.cuenta, parametros);
-  return producto !== "mision" && producto !== "btl" && producto !== "cultural";
+  if (producto === "mision" || producto === "cultural") return false;
+  if (producto === "btl") {
+    return esBtlBolos(fila, parametros) && comercial?.btlBolosAnterior === true;
+  }
+  return true;
 }
 
 /**
  * Producción del esquema anterior (comisión por tramos).
- * Suma BASE CANCELADA de la hoja elegida (sin Misión/BTL/cultural/Jornada) + Misión (CANTIDAD × valorFacturaAnterior).
- * Jornada Analfista no entra aquí: cuenta en la política nueva.
- * Estado de facturas: anterior.facturasEstado. BTL/bolos y cultural no entran.
+ * Suma BASE CANCELADA de la hoja elegida (sin Misión/BTL genérico/cultural/Jornada) + Misión (CANTIDAD × valorFacturaAnterior).
+ * BTL Bolos entra solo si comercial.btlBolosAnterior. Jornada Analfista no entra aquí.
+ * Estado de facturas: anterior.facturasEstado. Cultural no entra.
  */
 export function produccionAnterior(filas, comercial, mes, parametros) {
   const candidatas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila) && mismaPersona(fila.asesor, comercial)
     && cuentaEstadoFacturaAnterior(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
-    && cuentaEnProduccionAnterior(fila, parametros));
+    && cuentaEnProduccionAnterior(fila, parametros, comercial));
   const lineasSinAnticipos = candidatas.filter((fila) => !esCuentaAnticipo(fila.cuenta, parametros));
   const lineas = candidatas.filter((fila) => cuentaFilaAnticipo(fila, parametros, "anterior"));
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
@@ -363,11 +368,13 @@ export function produccionAnterior(filas, comercial, mes, parametros) {
 
 /**
  * Filas de Facturación en la base del director (esquema anterior).
- * Edu/AT + Jornada (como el Excel $230.256.640); sin BTL ni BASE cruda de Misión.
+ * Edu/AT + Jornada + BTL Bolos; sin BTL genérico ni BASE cruda de Misión ni cultural.
  */
 export function cuentaEnProduccionAnteriorDirector(fila, parametros) {
   const producto = clasificarProducto(fila?.grupo, fila?.cuenta, parametros);
-  return producto !== "mision" && producto !== "btl" && producto !== "cultural";
+  if (producto === "mision" || producto === "cultural") return false;
+  if (producto === "btl") return esBtlBolos(fila, parametros);
+  return true;
 }
 
 /**
@@ -401,8 +408,8 @@ export function misionEsquemaAnteriorEquipo(filas, mes, parametros) {
 
 /**
  * Total de producción del mes para la comisión anterior del director.
- * Base Facturación (Edu/AT + Jornada = $230.256.640) + Misión (N × $1.000.000, p. ej. 14 → $14M).
- * Total ejemplo: $244.256.640. Sin BTL.
+ * Base Facturación (Edu/AT + Jornada + BTL Bolos) + Misión (N × valorFacturaAnterior).
+ * BTL genérico (no Bolos) no entra.
  */
 export function produccionTotalMes(filas, mes, parametros) {
   const candidatas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila)
@@ -719,6 +726,55 @@ function metaProrrateada(comercial, mes, meta) {
   return meta * trabajados / dias;
 }
 
+/** Fila de anticipo BTL Bolos (p. ej. «27209528 Ant. Eventos Deportivos Bolos»). */
+export function esBtlBolos(fila, parametros) {
+  const cuenta = texto(fila?.cuenta);
+  if (!cuenta) return false;
+  const marcas = parametros?.btlBolos?.marcasCuenta;
+  const lista = Array.isArray(marcas) && marcas.length ? marcas.map(texto) : ["bolos", "27209528"];
+  return lista.some((marca) => marca && cuenta.includes(marca));
+}
+
+/** ¿Este comercial tiene meta de BTL Bolos en el mes? (marca equipo o lista en parámetros). */
+export function comercialConMetaBtlBolos(comercial, parametros) {
+  const lista = (parametros?.btlBolos?.comerciales || []).map((nombre) => texto(nombre)).filter(Boolean);
+  if (lista.length) {
+    return lista.includes(texto(comercial?.nombre)) || lista.includes(texto(comercial?.nombreFacturacion));
+  }
+  return comercial?.btlBolos === true;
+}
+
+/**
+ * Meta fija de BTL Bolos en 5.4 (p. ej. $5.000.000), aunque la venta sea 0.
+ */
+export function metaBtlBolosDelMes(comercial, mes, parametros) {
+  const cfg = parametros?.btlBolos;
+  if (!cfg || cfg.activo === false) return 0;
+  if (cfg.mes && String(cfg.mes) !== String(mes || "")) return 0;
+  if (!comercialConMetaBtlBolos(comercial, parametros)) return 0;
+  const meta = Number(cfg.meta);
+  return Number.isFinite(meta) && meta > 0 ? meta : 0;
+}
+
+/**
+ * BTL Bolos en 5.4: suma de BASE de Producción/Facturación (CANCELADA del mes).
+ * La meta es aparte (metaBtlBolosDelMes). No pasa por 5.11.5.
+ */
+export function produccionBtlBolos(filas, comercial, mes, parametros) {
+  const cfg = parametros?.btlBolos;
+  if (!cfg || cfg.activo === false) return { produccion: 0, lineas: [] };
+  if (cfg.mes && String(cfg.mes) !== String(mes || "")) return { produccion: 0, lineas: [] };
+  const lineas = (filas || []).filter((fila) => {
+    if (asesorVacio(fila) || !mismaPersona(fila.asesor, comercial)) return false;
+    if (!esBtlBolos(fila, parametros)) return false;
+    return esRecaudo(fila, mes, parametros);
+  });
+  return {
+    produccion: lineas.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0),
+    lineas,
+  };
+}
+
 function metasDelMes(comercial, mes, parametros) {
   const guardadas = comercial.metas?.[mes] || {};
   const cultural = String(mes).slice(5) === String(parametros.cultural.mes).padStart(2, "0") && comercial.cartones != null
@@ -729,6 +785,7 @@ function metasDelMes(comercial, mes, parametros) {
     mision: metaProrrateada(comercial, mes, guardadas.mision ?? null),
     congreso: metaProrrateada(comercial, mes, guardadas.congreso ?? null),
     cultural: metaProrrateada(comercial, mes, cultural),
+    btlBolos: metaBtlBolosDelMes(comercial, mes, parametros),
     pasantia: null,
     patrocinio: null,
   };
@@ -766,10 +823,10 @@ function puntosInnovacion(comercial, parametros) {
 /**
  * Producción de Misión Internacional para la política nueva: sale del archivo de Producción
  * (filas con ASESOR/BASE/GRUPO·SERVICIO clasificadas como misión). Suma la BASE del comercial.
- * Si la fila trae fecha, solo cuenta las del mes; si no trae fecha, cuenta todas.
+ * Solo estados que cuentan (por defecto CANCELADA). Si la fila trae fecha, solo las del mes.
  */
 export function produccionMisionNueva(filasProduccion, comercial, mes, parametros) {
-  const soloCuentan = parametros?.correccionesPropuestas?.misionNuevaSoloCuentan === true;
+  const soloCuentan = parametros?.correccionesPropuestas?.misionNuevaSoloCuentan !== false;
   const lineas = (filasProduccion || []).filter((fila) => {
     if (asesorVacio(fila) || !mismaPersona(fila.asesor, comercial)) return false;
     if (clasificarProducto(fila.grupo, fila.cuenta, parametros) !== "mision") return false;
@@ -827,7 +884,7 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     && esRecaudo(fila, mes, parametros)
     && sirveParaPoliticaNueva(fila)
     && cuentaFilaAnticipo(fila, parametros, "nueva"));
-  const ventas = { eduAt: 0, mision: 0, congreso: 0, cultural: 0, pasantia: 0, patrocinio: 0 };
+  const ventas = { eduAt: 0, mision: 0, congreso: 0, cultural: 0, btlBolos: 0, pasantia: 0, patrocinio: 0 };
   const facturasMision = new Set();
   let eduReconocida = 0;
   let misionDesdeProduccion = null;
@@ -836,15 +893,8 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     const producto = clasificarProducto(fila.grupo, fila.cuenta, parametros);
     if (producto === "btl" || producto === "mision") return;
     if (producto === "eduAt") {
-      const clave = eventoDeFila(fila, facturaAEvento);
-      const margenEvento = clave && margenes.has(clave) ? margenes.get(clave) : null;
-      const factorDefecto = parametros.margen.factorPorDefecto;
-      const sinFactorDefecto = factorDefecto === null || factorDefecto === undefined || factorDefecto === "";
-      // Sin margen del evento: 100 % de la BASE (nunca queda pendiente).
-      const factor = margenEvento !== null
-        ? factorMargen(margenEvento, parametros.margen)
-        : (sinFactorDefecto ? 1 : Number(factorDefecto));
-      eduReconocida += (Number(fila.base) || 0) * factor;
+      const { factor } = factorDeEdu(fila, margenes, facturaAEvento, parametros);
+      eduReconocida += (Number(fila.base) || 0) * (Number.isFinite(factor) ? factor : 1);
       return;
     }
     if (producto === "otro") avisos.push(`Producto sin clasificar en ${fila.factura || "una factura"}.`);
@@ -866,6 +916,9 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     ventas.mision = 0;
   }
   ventas.eduAt = eduReconocida;
+  // BTL Bolos: venta = BASE CANCELADA del Excel; meta fija (p. ej. $5M) aunque venta sea 0.
+  const bolosProd = produccionBtlBolos(filas, comercial, mes, parametros);
+  ventas.btlBolos = bolosProd.produccion;
 
   const metas = metasDelMes(comercial, mes, parametros);
   const ponderado = cumplimientoVentas(ventas, metas, parametros.topeCongreso, parametros.topeProducto);
@@ -897,7 +950,12 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     baseSocial.metaCalculada = metaBaseSocialCalculada(comercial, mes, parametros);
     baseSocial.cumplimiento = baseSocial.meta ? baseSocial.cierre / baseSocial.meta : null;
     // Regla del 100 %: bajo 100 % de cumplimiento → 0 puntos de base social.
-    puntos.baseSocial = puntosIndicador(parametros.pesos.baseSocial, baseSocial.cumplimiento, tope, true);
+    puntos.baseSocial = puntosIndicador(
+      parametros.pesos.baseSocial,
+      baseSocial.cumplimiento,
+      tope,
+      parametros.director?.regla100BaseSocial === true
+    );
   }
 
   const serfiscal = puntosNeutroOMedido(parametros.pesos.serfiscal, comercial.serfiscal, tope);
@@ -1046,13 +1104,17 @@ export function bandaMargen(margen, reglas) {
 function factorDeEdu(fila, margenes, facturaAEvento, parametros) {
   const clave = eventoDeFila(fila, facturaAEvento);
   const margenEvento = clave && margenes.has(clave) ? margenes.get(clave) : null;
+  if (margenEvento !== null) {
+    return { clave, margenEvento, factor: factorMargen(margenEvento, parametros.margen) };
+  }
+  // Anticipos 27209: ya validados; no usan factorPorDefecto (tampoco la variante conservadora a 0).
+  if (esCuentaAnticipo(fila?.cuenta, parametros)) {
+    return { clave, margenEvento: null, factor: 1 };
+  }
   const factorDefecto = parametros.margen.factorPorDefecto;
   const sinFactorDefecto = factorDefecto === null || factorDefecto === undefined || factorDefecto === "";
-  // Sin margen del evento: 100 % de la BASE (no pendiente).
-  const factor = margenEvento !== null
-    ? factorMargen(margenEvento, parametros.margen)
-    : (sinFactorDefecto ? 1 : Number(factorDefecto));
-  return { clave, margenEvento, factor };
+  // Sin margen del evento: 100 % de la BASE (no pendiente), salvo variante con factorPorDefecto.
+  return { clave, margenEvento: null, factor: sinFactorDefecto ? 1 : Number(factorDefecto) };
 }
 
 /**
@@ -1305,12 +1367,12 @@ function indicadoresEquipo(resultados, parametros, tope) {
  */
 export function metodosDirector(resultados, parametros, mes, extras = {}) {
   const faltantes = [];
-  const ventas = { eduAt: 0, mision: 0, congreso: 0, cultural: 0, pasantia: 0, patrocinio: 0 };
+  const ventas = { eduAt: 0, mision: 0, congreso: 0, cultural: 0, btlBolos: 0, pasantia: 0, patrocinio: 0 };
   resultados.forEach((resultado) => {
     Object.keys(ventas).forEach((producto) => {
       const valor = resultado.ventas[producto];
       if (valor === null) faltantes.push(`${resultado.nombre}: ${producto}`);
-      else ventas[producto] += valor;
+      else ventas[producto] += Number(valor) || 0;
     });
   });
   // Canal nacional / Dirección Comercial (y otros asesores fuera del equipo) en Edu/AT.
@@ -1329,6 +1391,12 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
       : null,
     congreso: resultados.every((item) => item.metas.congreso !== null) ? resultados.reduce((s, item) => s + (item.metas.congreso || 0), 0) : null,
     cultural: resultados.reduce((s, item) => s + (item.metas.cultural || 0), 0),
+    // Meta Bolos del director: fija en parámetros (p. ej. $15.000.000), no la suma de comerciales.
+    btlBolos: (() => {
+      const metaDir = Number(parametros?.btlBolos?.metaDirector);
+      if (Number.isFinite(metaDir) && metaDir > 0) return metaDir;
+      return resultados.reduce((s, item) => s + (Number(item.metas?.btlBolos) || 0), 0);
+    })(),
     pasantia: null,
     patrocinio: null,
   };
@@ -1361,8 +1429,8 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   if (Number.isFinite(cierreFijo)) {
     // Suma de cierres del equipo (Parámetros): p. ej. 570.
     const cumplimiento = metaEquipo > 0 ? cierreFijo / metaEquipo : 0;
-    // Regla del 100 % también para el director en base social.
-    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial !== false);
+    // Regla del 100 % en base social: solo si director.regla100BaseSocial está en Sí.
+    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial === true);
     puntos.baseCierre = cierreFijo;
     puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
     puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;
@@ -1371,7 +1439,7 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   } else {
     const cierre = medidos.reduce((s, item) => s + item.baseSocial.cierre, 0);
     const cumplimiento = metaEquipo > 0 ? cierre / metaEquipo : 0;
-    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial !== false);
+    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial === true);
     puntos.baseCierre = cierre;
     puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
     puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;

@@ -78,7 +78,7 @@ describe("supuestos y criterios", () => {
     const fV = visible.filas.find((f) => f.clave === "misionEscenarios");
     assert.match(fO.valorVigente, /protegidos/i);
     assert.match(fV.valorVigente, /ejecución/i);
-    assert.equal(params().escenarios.misionMetaYEjecucion.aplicaMetaDirector, false);
+    assert.equal(params().escenarios.misionInternacional.factor, 0.1);
   });
 
   it("selectores «todas» se marcan como supuesto pendiente", () => {
@@ -93,9 +93,9 @@ describe("supuestos y criterios", () => {
   it("defaults de gerencia están en PARAMETROS_INICIALES (migración vía combinar+asegurar)", () => {
     const p = PARAMETROS_INICIALES;
     assert.ok(p.criterios.margenSinValidar);
-    assert.equal(p.escenarios.misionMetaYEjecucion.aplicaMetaDirector, false);
+    assert.equal(p.escenarios.misionInternacional.aplicaA, "politicaNueva");
     assert.ok(Array.isArray(p.estados.conocidos));
-    assert.equal(p.correccionesPropuestas.misionNuevaSoloCuentan, false);
+    assert.equal(p.correccionesPropuestas.misionNuevaSoloCuentan, true);
     assert.ok(p.textosPolitica.etiquetaSimulacion);
     assert.ok(p.control.supuestosPendientes.margenSinValidar);
     assert.equal(p.control.supuestosPendientes.regla100BaseSocial.variante, "ninguna");

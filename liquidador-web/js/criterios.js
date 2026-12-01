@@ -5,6 +5,7 @@
  */
 
 import { estaDesbloqueado } from "./candado.js";
+import { esCuentaAnticipo } from "./calculos.js";
 
 /** Claves numéricas / de negocio que deben aparecer en la tabla de supuestos. */
 export const CLAVES_CRITERIOS_OBLIGATORIAS = [
@@ -81,13 +82,13 @@ export function resumenNeutrales(liquidacion) {
   return { ...conteo, personas: resultados.length };
 }
 
-/** Edu/AT reconocido sin margen de evento validado (por persona y total). */
-export function eduSinMargenValidado(liquidacion) {
+/** Edu/AT reconocido sin margen de evento validado (por persona y total). Anticipos 27209 no entran. */
+export function eduSinMargenValidado(liquidacion, parametros = null) {
   const porPersona = [];
   let total = 0;
   (liquidacion?.resultados || []).forEach((item) => {
     const lineas = (item.detalleFacturas || []).filter(
-      (f) => f.productoClave === "eduAt" && f.elegible && f.margenEvento === null
+      (f) => f.productoClave === "eduAt" && f.elegible && f.margenEvento === null && !esCuentaAnticipo(f.cuenta, parametros)
     );
     const monto = lineas.reduce((suma, f) => suma + (Number(f.ventaReconocida) || 0), 0);
     if (monto > 0) porPersona.push({ nombre: item.nombre, monto, facturas: lineas.length });
@@ -103,7 +104,7 @@ export function eduSinMargenValidado(liquidacion) {
 export function listarCriterios(parametros, liquidacion = null, opciones = {}) {
   const mostrarEscenarios = opciones.mostrarEscenarios ?? estaDesbloqueado();
   const neutrales = resumenNeutrales(liquidacion);
-  const sinMargen = eduSinMargenValidado(liquidacion);
+  const sinMargen = eduSinMargenValidado(liquidacion, parametros);
   const p = parametros;
   const etiqueta = p.textosPolitica?.etiquetaSimulacion || "Simulación. No es un pago oficial.";
   const filas = [];
@@ -139,14 +140,12 @@ export function listarCriterios(parametros, liquidacion = null, opciones = {}) {
     `Ventas ${p.pesos.ventas}; base social ${p.pesos.baseSocial}; SERFISCAL ${p.pesos.serfiscal}; innovación ${p.pesos.innovacion}; satisfacción ${p.pesos.satisfaccion}`));
 
   filas.push(filaCon(p, "misionOficial", "Misión — liquidación oficial",
-    `factorPoliticaNueva ${pct(p.mision.factorPoliticaNueva)}; valor factura anterior ${pesos(p.mision.valorFacturaAnterior)} / unidad`));
+    `factorPoliticaNueva ${pct(p.mision.factorPoliticaNueva)}; solo CANCELADA; valor factura anterior ${pesos(p.mision.valorFacturaAnterior)} / unidad`));
 
   if (mostrarEscenarios) {
     const a = p.escenarios?.misionInternacional || {};
-    const b = p.escenarios?.misionMetaYEjecucion || {};
-    filas.push(filaCon(p, "misionEscenarios", "Misión — escenarios de comparación (protegidos)",
-      `A ejecución ${pct(a.factor)}; B ejecución ${pct(b.factorEjecucion)} + meta ${pct(b.factorMeta)}; meta director: ${b.aplicaMetaDirector ? "sí" : "no (pendiente)"}`,
-      { pendienteFuerte: !b.aplicaMetaDirector }));
+    filas.push(filaCon(p, "misionEscenarios", "Misión — escenario de comparación (protegido)",
+      `Ejecución ${pct(a.factor)} de lo producido (solo política nueva; la meta no cambia)`));
   } else {
     filas.push(filaCon(p, "misionEscenarios", "Misión — escenarios de comparación",
       "Escenarios protegidos (desbloquear con clave)", { ocultoPorCandado: true }));
@@ -173,7 +172,7 @@ export function listarCriterios(parametros, liquidacion = null, opciones = {}) {
     `${p.periodo?.transicionDesde || p.transicion?.desde} → ${p.periodo?.transicionHasta || p.transicion?.hasta}; ${t.texto || "se paga el mayor"}`));
 
   filas.push(filaCon(p, "regla100Director", "Regla del 100 % en base social",
-    `director.regla100BaseSocial = ${p.director?.regla100BaseSocial === true ? "activa" : "inactiva"}; no figura en un numeral de la política`,
+    `director.regla100BaseSocial = ${p.director?.regla100BaseSocial === true ? "activa" : "inactiva"} (Parámetros → Director); desactivada = suma desde 0 %`,
     { pendienteFuerte: true }));
 
   filas.push(filaCon(p, "hojasIgnoradas", "Hojas ignoradas en carga",
