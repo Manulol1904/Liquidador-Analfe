@@ -173,9 +173,33 @@ function asegurarGerencia(parametros) {
     }
     if (!Array.isArray(parametros.btlBolos.marcasCuenta) || !parametros.btlBolos.marcasCuenta.length) {
       parametros.btlBolos.marcasCuenta = clonar(base.btlBolos.marcasCuenta);
+    } else {
+      // Asegura marca «encuentros» (subgrupo Encuentros Deportivos) en configs guardadas.
+      const marcas = parametros.btlBolos.marcasCuenta.map((m) => String(m || "").toLowerCase());
+      for (const extra of base.btlBolos.marcasCuenta || []) {
+        if (!marcas.includes(String(extra || "").toLowerCase())) {
+          parametros.btlBolos.marcasCuenta.push(extra);
+          marcas.push(String(extra || "").toLowerCase());
+        }
+      }
     }
     if (!Array.isArray(parametros.btlBolos.asignacionCuenta)) {
       parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta || []);
+    } else if (!parametros.btlBolos.asignacionCuenta.length && (base.btlBolos.asignacionCuenta || []).length) {
+      parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta);
+    } else {
+      // Amplía marcas de cada asignación con las del base (p. ej. «encuentros»).
+      (base.btlBolos.asignacionCuenta || []).forEach((baseItem) => {
+        const actual = parametros.btlBolos.asignacionCuenta.find((a) => String(a?.responsable || "").toLowerCase() === String(baseItem?.responsable || "").toLowerCase());
+        if (!actual) {
+          parametros.btlBolos.asignacionCuenta.push(clonar(baseItem));
+          return;
+        }
+        const marcas = new Set((actual.marcas || []).map((m) => String(m || "").toLowerCase()));
+        for (const m of baseItem.marcas || []) {
+          if (!marcas.has(String(m || "").toLowerCase())) actual.marcas.push(m);
+        }
+      });
     }
     if (!Number.isFinite(Number(parametros.btlBolos.meta)) || Number(parametros.btlBolos.meta) <= 0) {
       parametros.btlBolos.meta = base.btlBolos.meta;
@@ -282,12 +306,12 @@ export const PARAMETROS_INICIALES = {
     meta: 5_000_000,
     /** Meta de BTL Bolos del director en 5.4 (fija). */
     metaDirector: 15_000_000,
-    marcasCuenta: ["bolos", "27209528"],
+    marcasCuenta: ["bolos", "27209528", "encuentros"],
     /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
     comerciales: [],
     /** Si la cuenta coincide, se atribuye a responsable aunque el asesor Excel sea otro. */
     asignacionCuenta: [
-      { marcas: ["27209528"], responsable: "Tatiana" },
+      { marcas: ["27209528", "encuentros"], responsable: "Tatiana" },
     ],
   },
   productos: [

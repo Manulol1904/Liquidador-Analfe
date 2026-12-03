@@ -357,9 +357,15 @@ export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
  * BTL Bolos entra solo si comercial.btlBolosAnterior. Jornada Analfista no entra aquí.
  * Estado de facturas: anterior.facturasEstado. Cultural no entra.
  */
+/** Bolos/Encuentros pueden venir en la hoja BTL complementaria (elegida=false). */
+function hojaCuentaParaBolosAnterior(fila, parametros) {
+  if (esBtlBolos(fila, parametros)) return true;
+  return fila.elegida === true;
+}
+
 export function produccionAnterior(filas, comercial, mes, parametros) {
   const candidatas = filas.filter((fila) => {
-    if (fila.elegida !== true || asesorVacio(fila)) return false;
+    if (asesorVacio(fila) || !hojaCuentaParaBolosAnterior(fila, parametros)) return false;
     if (!cuentaEstadoFacturaAnterior(fila, parametros)) return false;
     if (!(fila.fecha instanceof Date) || !fechaEnMes(fila.fecha, mes)) return false;
     if (!cuentaEnProduccionAnterior(fila, parametros, comercial)) return false;
@@ -429,7 +435,8 @@ export function misionEsquemaAnteriorEquipo(filas, mes, parametros) {
  * BTL genérico (no Bolos) no entra.
  */
 export function produccionTotalMes(filas, mes, parametros) {
-  const candidatas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila)
+  const candidatas = filas.filter((fila) => !asesorVacio(fila)
+    && hojaCuentaParaBolosAnterior(fila, parametros)
     && cuentaEstadoFacturaAnterior(fila, parametros)
     && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
     && cuentaEnProduccionAnteriorDirector(fila, parametros));
@@ -743,13 +750,36 @@ function metaProrrateada(comercial, mes, meta) {
   return meta * trabajados / dias;
 }
 
-/** Fila de anticipo BTL Bolos (p. ej. «27209528 Ant. Eventos Deportivos Bolos»). */
-export function esBtlBolos(fila, parametros) {
-  const cuenta = texto(fila?.cuenta);
-  if (!cuenta) return false;
+/** Texto donde buscar marcas Bolos / Encuentros (cuenta, subgrupo, etc.). */
+function textoBtlBolosFila(fila) {
+  return [fila?.cuenta, fila?.subgrupo, fila?.detalle, fila?.servicio, fila?.grupo]
+    .map((v) => texto(v))
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Marcas configuradas (+ etiqueta/cuenta de parametros.encuentros). */
+function marcasBtlBolos(parametros) {
   const marcas = parametros?.btlBolos?.marcasCuenta;
-  const lista = Array.isArray(marcas) && marcas.length ? marcas.map(texto) : ["bolos", "27209528"];
-  return lista.some((marca) => marca && cuenta.includes(marca));
+  const lista = Array.isArray(marcas) && marcas.length
+    ? marcas.map(texto).filter(Boolean)
+    : ["bolos", "27209528", "encuentros"];
+  const extras = [parametros?.encuentros?.etiqueta, parametros?.encuentros?.cuenta].map(texto).filter(Boolean);
+  for (const extra of extras) {
+    if (!lista.includes(extra)) lista.push(extra);
+  }
+  return lista;
+}
+
+/**
+ * Fila BTL Bolos / Encuentros deportivos.
+ * En Excel a veces viene como cuenta 27209528…Bolos; en otras hojas solo
+ * grupo BTL + subgrupo «Encuentros Deportivos».
+ */
+export function esBtlBolos(fila, parametros) {
+  const haystack = textoBtlBolosFila(fila);
+  if (!haystack) return false;
+  return marcasBtlBolos(parametros).some((marca) => marca && haystack.includes(marca));
 }
 
 function coincideResponsableNombre(responsable, comercial) {
@@ -770,12 +800,12 @@ function coincideResponsableNombre(responsable, comercial) {
  */
 export function responsableBtlBolos(fila, parametros) {
   if (!esBtlBolos(fila, parametros)) return null;
-  const cuenta = texto(fila?.cuenta);
+  const haystack = textoBtlBolosFila(fila);
   const asignaciones = Array.isArray(parametros?.btlBolos?.asignacionCuenta) ? parametros.btlBolos.asignacionCuenta : [];
   for (const item of asignaciones) {
     const marcas = Array.isArray(item?.marcas) ? item.marcas.map(texto).filter(Boolean) : [];
     if (!marcas.length || !item?.responsable) continue;
-    if (marcas.some((marca) => cuenta.includes(marca))) return String(item.responsable).trim();
+    if (marcas.some((marca) => haystack.includes(marca))) return String(item.responsable).trim();
   }
   return null;
 }

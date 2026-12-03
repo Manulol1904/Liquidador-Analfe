@@ -164,6 +164,55 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.equal(antH.produccionBase, 8_000_000);
   });
 
+  it("detecta Encuentros Deportivos por subgrupo (como en Excel)", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    assert.equal(esBtlBolos({
+      grupo: "BTL",
+      subgrupo: "Encuentros Deportivos",
+      cuenta: "27209528 Ant. Eventos Deportivos Bolos",
+    }, p), true);
+    assert.equal(esBtlBolos({
+      grupo: "BTL",
+      subgrupo: "Encuentros Deportivos",
+      cuenta: "",
+    }, p), true);
+  });
+
+  it("Tatiana: Bolos de hoja BTL (elegida=false) suman en política anterior", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    p.btlBolos.asignacionCuenta = [{ marcas: ["27209528", "encuentros"], responsable: "Tatiana" }];
+    const tatiana = comercialBog("Tatiana Acuña", {
+      nombreFacturacion: "Tatiana Acuña",
+      nombreCorto: "Tatiana",
+      btlBolos: true,
+      btlBolosAnterior: true,
+    });
+    const filas = [
+      {
+        elegida: false, hoja: "BTL ", asesor: "Tatiana Acuña", grupo: "BTL",
+        subgrupo: "Encuentros Deportivos",
+        cuenta: "27209528 Ant. Eventos Deportivos Bolos",
+        base: 2_100_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS-1",
+      },
+      {
+        elegida: false, hoja: "BTL ", asesor: "Tatiana Acuña", grupo: "BTL",
+        subgrupo: "Encuentros Deportivos",
+        cuenta: "27209528 Ant. Eventos Deportivos Bolos",
+        base: 1_400_000, fecha: fecha(15), estado: ESTADO, factura: "BOLOS-2",
+      },
+      {
+        elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "Educación",
+        cuenta: "41601103", base: 5_000_000, fecha: fecha(10), estado: ESTADO, factura: "E1",
+      },
+    ];
+    const ant = produccionAnterior(filas, tatiana, MES, p);
+    assert.equal(ant.produccionBase, 5_000_000 + 2_100_000 + 1_400_000);
+    assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-1"));
+    assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-2"));
+    const total = produccionTotalMes(filas, MES, p);
+    assert.equal(total.base, 5_000_000 + 2_100_000 + 1_400_000);
+  });
+
   it("Tatiana: Bolos entran a política anterior aunque anticipos estén en excluir", () => {
     const p = structuredClone(PARAMETROS_INICIALES);
     p.anticipos.politicaAnterior = "excluir";
