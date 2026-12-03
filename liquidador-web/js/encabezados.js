@@ -15,6 +15,14 @@ let delDirector = null; // bloque «director» del archivo de encabezados // úl
 const clave = (texto) => String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const numero = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
 
+/** «2026-12-01» o «2026-12» → «2026-12» (mes de liquidación). */
+export function mesDesdeAplicaDesde(valor) {
+  const t = String(valor || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 7);
+  if (/^\d{4}-\d{2}$/.test(t)) return t;
+  return null;
+}
+
 export function estadoDeEncabezados() {
   return estadoEncabezados;
 }
@@ -92,13 +100,33 @@ export function aplicarEncabezados(datos, origen = "archivo") {
   const tope = Number(p.curva?.tope ?? p.topeIndicador);
   const avisos = [];
   let aplicados = 0;
-  const equipoNuevo = datos && !Array.isArray(datos) && datos.equipo ? aplicarEquipo(p, datos.equipo) : 0;
+  let equipoNuevo = datos && !Array.isArray(datos) && datos.equipo ? aplicarEquipo(p, datos.equipo) : 0;
+  if (!Array.isArray(p.comerciales)) p.comerciales = [];
   for (const item of lista) {
-    const persona = (p.comerciales || []).find((c) => [c.nombre, c.nombreFacturacion, c.nombreOficial].some((n) => clave(n) === clave(item.nombre)));
-    if (!persona) { avisos.push(`«${item.nombre}» no está en los parámetros; no se aplicó.`); continue; }
-    persona.nombreOficial = item.nombreOficial ?? null;
-    persona.documento = item.documento === null || item.documento === undefined ? "" : String(item.documento);
-    persona.cargo = item.cargo ?? "";
+    let persona = (p.comerciales || []).find((c) => [c.nombre, c.nombreFacturacion, c.nombreOficial].some((n) => clave(n) === clave(item.nombre)));
+    // Sin bloque «equipo»: el listado de encabezados es la fuente; crea quien falte.
+    if (!persona) {
+      persona = {
+        nombre: item.nombre,
+        nombreFacturacion: item.nombreFacturacion || item.nombreOficial || item.nombre,
+        nombreCorto: item.nombreCorto || null,
+        basico: numero(item.basico),
+        oportunidad: numero(item.oportunidad),
+        baseSocialInicial: item.baseSocialInicial ?? null,
+        cartones: item.cartones ?? null,
+        activoDesde: mesDesdeAplicaDesde(item.aplicaDesde) || item.activoDesde || null,
+        metas: item.metas || {},
+        ingresos: item.ingresos ?? null,
+        retiros: item.retiros ?? null,
+        tieneEsquemaAnterior: item.comparaEsquemaAnterior !== false && item.tieneEsquemaAnterior !== false,
+        anteriorMes: item.anteriorMes || {},
+      };
+      p.comerciales.push(persona);
+      equipoNuevo += 1;
+    }
+    persona.nombreOficial = item.nombreOficial ?? persona.nombreOficial ?? null;
+    persona.documento = item.documento === null || item.documento === undefined ? (persona.documento || "") : String(item.documento);
+    persona.cargo = item.cargo ?? persona.cargo ?? "";
     if (numero(item.basico) !== null) {
       if (persona.basico !== null && persona.basico !== undefined && Number(persona.basico) !== numero(item.basico)) avisos.push(`${persona.nombre}: el básico cambia de ${persona.basico} a ${item.basico} (matriz).`);
       persona.basico = numero(item.basico);
@@ -107,6 +135,10 @@ export function aplicarEncabezados(datos, origen = "archivo") {
       if (persona.oportunidad !== null && persona.oportunidad !== undefined && Number(persona.oportunidad) !== numero(item.oportunidad)) avisos.push(`${persona.nombre}: la oportunidad cambia de ${persona.oportunidad} a ${item.oportunidad} (matriz).`);
       persona.oportunidad = numero(item.oportunidad);
     }
+    const desdeArchivo = mesDesdeAplicaDesde(item.aplicaDesde) || (item.activoDesde ? String(item.activoDesde).slice(0, 7) : null);
+    if (desdeArchivo) persona.activoDesde = desdeArchivo;
+    if (item.comparaEsquemaAnterior === false) persona.tieneEsquemaAnterior = false;
+    else if (item.comparaEsquemaAnterior === true) persona.tieneEsquemaAnterior = true;
     persona.referenciaMercado = {
       tipo: item.referenciaMercado?.tipo ?? null,
       nombre: item.referenciaMercado?.nombre ?? null,

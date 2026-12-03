@@ -7447,6 +7447,12 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   var delDirector = null;
   var clave3 = (texto2) => String(texto2 || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   var numero = (v) => v === null || v === void 0 || v === "" ? null : Number(v);
+  function mesDesdeAplicaDesde(valor) {
+    const t = String(valor || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(t)) return t;
+    return null;
+  }
   function estadoDeEncabezados() {
     return estadoEncabezados;
   }
@@ -7515,16 +7521,32 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const tope = Number(p.curva?.tope ?? p.topeIndicador);
     const avisos = [];
     let aplicados = 0;
-    const equipoNuevo = datos && !Array.isArray(datos) && datos.equipo ? aplicarEquipo(p, datos.equipo) : 0;
+    let equipoNuevo = datos && !Array.isArray(datos) && datos.equipo ? aplicarEquipo(p, datos.equipo) : 0;
+    if (!Array.isArray(p.comerciales)) p.comerciales = [];
     for (const item of lista) {
-      const persona = (p.comerciales || []).find((c) => [c.nombre, c.nombreFacturacion, c.nombreOficial].some((n) => clave3(n) === clave3(item.nombre)));
+      let persona = (p.comerciales || []).find((c) => [c.nombre, c.nombreFacturacion, c.nombreOficial].some((n) => clave3(n) === clave3(item.nombre)));
       if (!persona) {
-        avisos.push(`«${item.nombre}» no está en los parámetros; no se aplicó.`);
-        continue;
+        persona = {
+          nombre: item.nombre,
+          nombreFacturacion: item.nombreFacturacion || item.nombreOficial || item.nombre,
+          nombreCorto: item.nombreCorto || null,
+          basico: numero(item.basico),
+          oportunidad: numero(item.oportunidad),
+          baseSocialInicial: item.baseSocialInicial ?? null,
+          cartones: item.cartones ?? null,
+          activoDesde: mesDesdeAplicaDesde(item.aplicaDesde) || item.activoDesde || null,
+          metas: item.metas || {},
+          ingresos: item.ingresos ?? null,
+          retiros: item.retiros ?? null,
+          tieneEsquemaAnterior: item.comparaEsquemaAnterior !== false && item.tieneEsquemaAnterior !== false,
+          anteriorMes: item.anteriorMes || {}
+        };
+        p.comerciales.push(persona);
+        equipoNuevo += 1;
       }
-      persona.nombreOficial = item.nombreOficial ?? null;
-      persona.documento = item.documento === null || item.documento === void 0 ? "" : String(item.documento);
-      persona.cargo = item.cargo ?? "";
+      persona.nombreOficial = item.nombreOficial ?? persona.nombreOficial ?? null;
+      persona.documento = item.documento === null || item.documento === void 0 ? persona.documento || "" : String(item.documento);
+      persona.cargo = item.cargo ?? persona.cargo ?? "";
       if (numero(item.basico) !== null) {
         if (persona.basico !== null && persona.basico !== void 0 && Number(persona.basico) !== numero(item.basico)) avisos.push(`${persona.nombre}: el básico cambia de ${persona.basico} a ${item.basico} (matriz).`);
         persona.basico = numero(item.basico);
@@ -7533,6 +7555,10 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         if (persona.oportunidad !== null && persona.oportunidad !== void 0 && Number(persona.oportunidad) !== numero(item.oportunidad)) avisos.push(`${persona.nombre}: la oportunidad cambia de ${persona.oportunidad} a ${item.oportunidad} (matriz).`);
         persona.oportunidad = numero(item.oportunidad);
       }
+      const desdeArchivo = mesDesdeAplicaDesde(item.aplicaDesde) || (item.activoDesde ? String(item.activoDesde).slice(0, 7) : null);
+      if (desdeArchivo) persona.activoDesde = desdeArchivo;
+      if (item.comparaEsquemaAnterior === false) persona.tieneEsquemaAnterior = false;
+      else if (item.comparaEsquemaAnterior === true) persona.tieneEsquemaAnterior = true;
       persona.referenciaMercado = {
         tipo: item.referenciaMercado?.tipo ?? null,
         nombre: item.referenciaMercado?.nombre ?? null,
@@ -9831,7 +9857,19 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   }
   function mismaPersona(asesor, comercial) {
     const nombre = texto(asesor);
-    return nombre === texto(comercial.nombre) || nombre === texto(comercial.nombreFacturacion);
+    if (!nombre || !comercial) return false;
+    const candidatos = [comercial.nombre, comercial.nombreFacturacion, comercial.nombreCorto, comercial.nombreOficial].map((n) => texto(n)).filter(Boolean);
+    if (candidatos.some((c) => c === nombre)) return true;
+    const tokens = (s) => String(s || "").split(/\s+/).filter(Boolean);
+    const ta = tokens(nombre);
+    if (ta.length < 2) return false;
+    return candidatos.some((c) => {
+      const tc = tokens(c);
+      if (tc.length < 2) return false;
+      if (ta.every((t) => tc.includes(t))) return true;
+      if (tc.every((t) => ta.includes(t))) return true;
+      return false;
+    });
   }
   function leerTasa(valor) {
     if (valor === null || valor === void 0 || valor === "") return null;
@@ -11093,8 +11131,17 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const textoEvento = texto(`${evento.grupo || ""} ${evento.producto || ""}`);
     return textoEvento.includes(marca);
   }
+  function comercialActivoEnMes(comercial, mes, filas) {
+    const desde = String(comercial?.activoDesde || "0000-00").slice(0, 7);
+    if (desde <= String(mes || "")) return true;
+    return (filas || []).some((fila3) => {
+      if (asesorVacio(fila3) || !mismaPersona(fila3.asesor, comercial)) return false;
+      if (!(fila3.fecha instanceof Date)) return true;
+      return fechaEnMes(fila3.fecha, mes);
+    });
+  }
   function liquidarMes(filas, eventos2, parametros, mes, facturaAEvento, filasProduccionDetalle = []) {
-    const equipo = parametros.comerciales.filter((comercial) => (comercial.activoDesde || "0000-00") <= mes);
+    const equipo = parametros.comerciales.filter((comercial) => comercialActivoEnMes(comercial, mes, filas));
     const margenes = margenesPorEvento(eventos2, parametros);
     const resultados = equipo.map((comercial) => liquidarComercial(comercial, filas, mes, parametros, margenes, facturaAEvento, eventos2, filasProduccionDetalle));
     const delEquipo = new Set(equipo.flatMap((c) => [texto(c.nombre), texto(c.nombreFacturacion)]).filter(Boolean));

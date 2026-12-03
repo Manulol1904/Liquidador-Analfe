@@ -260,7 +260,22 @@ export function clasificarProducto(grupo, cuenta, parametros) {
 
 function mismaPersona(asesor, comercial) {
   const nombre = texto(asesor);
-  return nombre === texto(comercial.nombre) || nombre === texto(comercial.nombreFacturacion);
+  if (!nombre || !comercial) return false;
+  const candidatos = [comercial.nombre, comercial.nombreFacturacion, comercial.nombreCorto, comercial.nombreOficial]
+    .map((n) => texto(n))
+    .filter(Boolean);
+  if (candidatos.some((c) => c === nombre)) return true;
+  // «Diana Reyes» ↔ «Diana Marcela Reyes» (todos los tokens del más corto están en el otro).
+  const tokens = (s) => String(s || "").split(/\s+/).filter(Boolean);
+  const ta = tokens(nombre);
+  if (ta.length < 2) return false;
+  return candidatos.some((c) => {
+    const tc = tokens(c);
+    if (tc.length < 2) return false;
+    if (ta.every((t) => tc.includes(t))) return true;
+    if (tc.every((t) => ta.includes(t))) return true;
+    return false;
+  });
 }
 
 /** Tasa de una celda. Vacío no es cero: null, "" y undefined quedan en null. 10 se lee como 10 %. */
@@ -1843,8 +1858,19 @@ function esEventoBtl(evento, parametros) {
   return textoEvento.includes(marca);
 }
 
+function comercialActivoEnMes(comercial, mes, filas) {
+  const desde = String(comercial?.activoDesde || "0000-00").slice(0, 7);
+  if (desde <= String(mes || "")) return true;
+  // Si el Excel del mes ya trae facturas a su nombre, liquida aunque aplicaDesde sea posterior.
+  return (filas || []).some((fila) => {
+    if (asesorVacio(fila) || !mismaPersona(fila.asesor, comercial)) return false;
+    if (!(fila.fecha instanceof Date)) return true;
+    return fechaEnMes(fila.fecha, mes);
+  });
+}
+
 export function liquidarMes(filas, eventos, parametros, mes, facturaAEvento, filasProduccionDetalle = []) {
-  const equipo = parametros.comerciales.filter((comercial) => (comercial.activoDesde || "0000-00") <= mes);
+  const equipo = parametros.comerciales.filter((comercial) => comercialActivoEnMes(comercial, mes, filas));
   const margenes = margenesPorEvento(eventos, parametros);
   const resultados = equipo.map((comercial) => liquidarComercial(comercial, filas, mes, parametros, margenes, facturaAEvento, eventos, filasProduccionDetalle));
   // Edu/AT del archivo que no está en el equipo (Dirección Comercial / canal nacional), incl. Jornada.
