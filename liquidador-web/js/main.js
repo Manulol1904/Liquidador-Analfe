@@ -195,6 +195,7 @@ document.addEventListener("liquidacion-actualizada", () => {
 });
 document.querySelector("#mes-carga")?.addEventListener("change", () => {
   pintarBadgeRevision();
+  document.dispatchEvent(new Event("liquidacion-actualizada"));
 });
 // Encabezados (datos personales locales). Con Live Server se leen de datos/encabezados_comerciales.json; si no, botón en Cargar.
 cargarEncabezadosLocales();

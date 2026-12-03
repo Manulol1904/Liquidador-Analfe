@@ -80,6 +80,37 @@ export function obtenerControlHoja4() {
   return controlHoja4;
 }
 
+/** AAAA-MM de la fecha de la fila, o el mes de la barra si no hay fecha. */
+function mesClaveDeFila(fila, mesFallback = "") {
+  if (fila?.fecha instanceof Date && !Number.isNaN(fila.fecha.getTime())) {
+    return `${fila.fecha.getFullYear()}-${String(fila.fecha.getMonth() + 1).padStart(2, "0")}`;
+  }
+  return String(mesFallback || "");
+}
+
+/**
+ * Fusiona filas nuevas sin borrar otros meses ya cargados.
+ * Solo reemplaza los meses presentes en el archivo nuevo (p. ej. cargar noviembre deja octubre).
+ */
+function fusionarFilasPorMes(actuales, nuevas, mesFallback = "") {
+  const previas = Array.isArray(actuales) ? actuales : [];
+  const entrantes = Array.isArray(nuevas) ? nuevas : [];
+  if (!entrantes.length) return previas;
+  const mesesNuevos = new Set(entrantes.map((f) => mesClaveDeFila(f, mesFallback)).filter(Boolean));
+  if (!mesesNuevos.size && mesFallback) mesesNuevos.add(String(mesFallback));
+  const conservadas = previas.filter((f) => !mesesNuevos.has(mesClaveDeFila(f, "")));
+  return conservadas.concat(entrantes);
+}
+
+/** Meses distintos presentes en facturación cargada (para avisos). */
+export function mesesFacturacionCargados() {
+  const meses = new Set();
+  for (const fila of facturacionCargada) {
+    const m = mesClaveDeFila(fila, "");
+    if (m) meses.add(m);
+  }
+  return [...meses].sort();
+}
 /** Devuelve las filas de facturación ya mapeadas. */
 export function obtenerFacturacion() {
   return facturacionCargada;
@@ -1116,16 +1147,22 @@ export function iniciarCarga(contenedor) {
       extras.forEach((nombre) => {
         filas = filas.concat(filasDesdeHoja(libro[nombre], campos, mapaAutomatico(libro[nombre], campos), nombre, false));
       });
-      facturacionCargada = filas;
+      const previos = facturacionCargada.length;
+      facturacionCargada = fusionarFilasPorMes(facturacionCargada, filas, mes);
+      const avisoMesesConservados = previos && facturacionCargada.length > filas.length
+        ? `Se conservaron líneas de otros meses ya cargados (${mesesFacturacionCargados().join(", ")}).`
+        : "";
       // Si el libro trae hoja Misión Int. (ASESOR/BASE), también alimenta la política nueva.
       // Solo rellena el detalle de producción si aún no hay uno cargado desde el archivo de Producción.
-      if (!produccionDetalleCargada.length) {
-        produccionDetalleCargada = leerDetalleProduccion(libro).filter((fila) => {
+      {
+        const detalleMision = leerDetalleProduccion(libro).filter((fila) => {
           const producto = String(fila.grupo || "").toLowerCase() + " " + String(fila.cuenta || "").toLowerCase();
           return producto.includes("misi") || String(fila.cuenta || "").trim().startsWith("41703001") || String(fila.cuenta || "").trim().startsWith("41600521");
         });
+        if (detalleMision.length) produccionDetalleCargada = fusionarFilasPorMes(produccionDetalleCargada, detalleMision, mes);
       }
       const avisos = advertenciasFacturacion(filas, mes, nombres, mapa.fecha !== "");
+      if (avisoMesesConservados) avisos.unshift(avisoMesesConservados);
       avisosSugerencia.forEach((aviso) => {
         if (mapa[aviso.clave] === "") avisos.unshift(aviso.texto);
       });
@@ -1171,9 +1208,13 @@ export function iniciarCarga(contenedor) {
       // Ej. «FACTURACION A NIVEL NACIONAL…» cargado en la zona de Producción:
       // es facturación nacional (Facturacion + Misión Int. + BTL), no el informe PRODUCTOS.
       const armadoFact = armarFacturacionDesdeLibro(libro);
-      produccionDetalleCargada = leerDetalleProduccion(libro);
+      produccionDetalleCargada = fusionarFilasPorMes(produccionDetalleCargada, leerDetalleProduccion(libro), mes);
       if (armadoFact.filas.length) {
-        facturacionCargada = armadoFact.filas;
+        const previosNac = facturacionCargada.length;
+        facturacionCargada = fusionarFilasPorMes(facturacionCargada, armadoFact.filas, mes);
+        if (previosNac && facturacionCargada.length > armadoFact.filas.length) {
+          avisosPorTipo.facturacion = [`Se conservaron líneas de otros meses ya cargados (${mesesFacturacionCargados().join(", ")}).`];
+        }
         controlHoja4 = leerControlHoja4(libro);
         pintarControlHoja4(armadoFact.filas, mes);
         vistas.facturacion = { filas: armadoFact.filas, mes, hojas: armadoFact.hojas };

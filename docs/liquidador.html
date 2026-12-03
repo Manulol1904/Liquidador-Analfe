@@ -7815,6 +7815,29 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   function obtenerControlHoja4() {
     return controlHoja4;
   }
+  function mesClaveDeFila(fila3, mesFallback = "") {
+    if (fila3?.fecha instanceof Date && !Number.isNaN(fila3.fecha.getTime())) {
+      return `${fila3.fecha.getFullYear()}-${String(fila3.fecha.getMonth() + 1).padStart(2, "0")}`;
+    }
+    return String(mesFallback || "");
+  }
+  function fusionarFilasPorMes(actuales, nuevas, mesFallback = "") {
+    const previas = Array.isArray(actuales) ? actuales : [];
+    const entrantes = Array.isArray(nuevas) ? nuevas : [];
+    if (!entrantes.length) return previas;
+    const mesesNuevos = new Set(entrantes.map((f) => mesClaveDeFila(f, mesFallback)).filter(Boolean));
+    if (!mesesNuevos.size && mesFallback) mesesNuevos.add(String(mesFallback));
+    const conservadas = previas.filter((f) => !mesesNuevos.has(mesClaveDeFila(f, "")));
+    return conservadas.concat(entrantes);
+  }
+  function mesesFacturacionCargados() {
+    const meses = /* @__PURE__ */ new Set();
+    for (const fila3 of facturacionCargada) {
+      const m = mesClaveDeFila(fila3, "");
+      if (m) meses.add(m);
+    }
+    return [...meses].sort();
+  }
   function obtenerFacturacion() {
     return facturacionCargada;
   }
@@ -8668,14 +8691,18 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         extras.forEach((nombre) => {
           filas = filas.concat(filasDesdeHoja(libro[nombre], campos, mapaAutomatico(libro[nombre], campos), nombre, false));
         });
-        facturacionCargada = filas;
-        if (!produccionDetalleCargada.length) {
-          produccionDetalleCargada = leerDetalleProduccion(libro).filter((fila3) => {
+        const previos = facturacionCargada.length;
+        facturacionCargada = fusionarFilasPorMes(facturacionCargada, filas, mes);
+        const avisoMesesConservados = previos && facturacionCargada.length > filas.length ? `Se conservaron líneas de otros meses ya cargados (${mesesFacturacionCargados().join(", ")}).` : "";
+        {
+          const detalleMision = leerDetalleProduccion(libro).filter((fila3) => {
             const producto = String(fila3.grupo || "").toLowerCase() + " " + String(fila3.cuenta || "").toLowerCase();
             return producto.includes("misi") || String(fila3.cuenta || "").trim().startsWith("41703001") || String(fila3.cuenta || "").trim().startsWith("41600521");
           });
+          if (detalleMision.length) produccionDetalleCargada = fusionarFilasPorMes(produccionDetalleCargada, detalleMision, mes);
         }
         const avisos = advertenciasFacturacion(filas, mes, nombres, mapa.fecha !== "");
+        if (avisoMesesConservados) avisos.unshift(avisoMesesConservados);
         avisosSugerencia.forEach((aviso) => {
           if (mapa[aviso.clave] === "") avisos.unshift(aviso.texto);
         });
@@ -8717,9 +8744,13 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         }
       } else if (libroEsFacturacionDetalle(libro)) {
         const armadoFact = armarFacturacionDesdeLibro(libro);
-        produccionDetalleCargada = leerDetalleProduccion(libro);
+        produccionDetalleCargada = fusionarFilasPorMes(produccionDetalleCargada, leerDetalleProduccion(libro), mes);
         if (armadoFact.filas.length) {
-          facturacionCargada = armadoFact.filas;
+          const previosNac = facturacionCargada.length;
+          facturacionCargada = fusionarFilasPorMes(facturacionCargada, armadoFact.filas, mes);
+          if (previosNac && facturacionCargada.length > armadoFact.filas.length) {
+            avisosPorTipo.facturacion = [`Se conservaron líneas de otros meses ya cargados (${mesesFacturacionCargados().join(", ")}).`];
+          }
           controlHoja4 = leerControlHoja4(libro);
           pintarControlHoja4(armadoFact.filas, mes);
           vistas.facturacion = { filas: armadoFact.filas, mes, hojas: armadoFact.hojas };
@@ -19424,6 +19455,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   });
   document.querySelector("#mes-carga")?.addEventListener("change", () => {
     pintarBadgeRevision();
+    document.dispatchEvent(new Event("liquidacion-actualizada"));
   });
   cargarEncabezadosLocales();
   cargarPerfilesLocales();
