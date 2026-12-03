@@ -1054,12 +1054,12 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     baseSocial.metaOrigen = metaMes.origen;
     baseSocial.metaCalculada = metaBaseSocialCalculada(comercial, mes, parametros);
     baseSocial.cumplimiento = baseSocial.meta ? baseSocial.cierre / baseSocial.meta : null;
-    // Regla del 100 %: bajo 100 % de cumplimiento → 0 puntos de base social.
+    // Base social sin regla del 100 %: suma desde 0 % hasta el tope.
     puntos.baseSocial = puntosIndicador(
       parametros.pesos.baseSocial,
       baseSocial.cumplimiento,
       tope,
-      parametros.director?.regla100BaseSocial === true
+      false
     );
   }
 
@@ -1534,8 +1534,8 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   if (Number.isFinite(cierreFijo)) {
     // Suma de cierres del equipo (Parámetros): p. ej. 570.
     const cumplimiento = metaEquipo > 0 ? cierreFijo / metaEquipo : 0;
-    // Regla del 100 % en base social: solo si director.regla100BaseSocial está en Sí.
-    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial === true);
+    // Base social del director: sin regla del 100 % (suma desde 0 %).
+    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, false);
     puntos.baseCierre = cierreFijo;
     puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
     puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;
@@ -1544,7 +1544,7 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   } else {
     const cierre = medidos.reduce((s, item) => s + item.baseSocial.cierre, 0);
     const cumplimiento = metaEquipo > 0 ? cierre / metaEquipo : 0;
-    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial === true);
+    puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, false);
     puntos.baseCierre = cierre;
     puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
     puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;

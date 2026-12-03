@@ -5571,7 +5571,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   function asegurarDirectorPorMes(parametros) {
     const meses = mesesDelPeriodo(parametros);
     if (!parametros.director || typeof parametros.director !== "object") parametros.director = {};
-    if (parametros.director.regla100BaseSocial !== true) parametros.director.regla100BaseSocial = false;
+    parametros.director.regla100BaseSocial = false;
     if (!parametros.director.porMes || typeof parametros.director.porMes !== "object") parametros.director.porMes = {};
     meses.forEach((mes, indice) => {
       const actual = parametros.director.porMes[mes] || {};
@@ -6485,7 +6485,6 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         "director.oportunidad",
         "director.metodo",
         "director.regla100",
-        "director.regla100BaseSocial",
         "director.ajusteValor",
         "director.ajusteMes",
         "director.ajusteNota",
@@ -6506,10 +6505,6 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
           <option value="false" ${d.regla100 ? "" : "selected"}>No</option>
           <option value="true" ${d.regla100 ? "selected" : ""}>Sí</option>
         </select></span></label>`,
-        `<label class="campo-param"><span class="campo-param__etiqueta">Regla del 100 % en base social</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="director.regla100BaseSocial">
-          <option value="false" ${d.regla100BaseSocial ? "" : "selected"}>No</option>
-          <option value="true" ${d.regla100BaseSocial ? "selected" : ""}>Sí</option>
-        </select></span><small class="ayuda-campo">Parámetros → Director comercial. No = suma desde 0 %; Sí = bajo 100 % da 0</small></label>`,
         ...meses.flatMap((mes) => [
           campo(`director.porMes.${mes}.cierreBaseSocial`, d.porMes?.[mes]?.cierreBaseSocial, { titulo: `Cierre base social ${mes}`, ayuda: "Vacío = Pendiente" }),
           campo(`director.porMes.${mes}.metaBaseSocial`, d.porMes?.[mes]?.metaBaseSocial, { titulo: `Meta base social ${mes}`, ayuda: "Vacío = Pendiente" }),
@@ -6711,7 +6706,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       }
       const campo2 = evento.target;
       if (!campo2.dataset || !campo2.dataset.ruta) return;
-      if (campo2.dataset.ruta === "director.metodo" || campo2.dataset.ruta === "director.regla100" || campo2.dataset.ruta === "director.regla100BaseSocial" || campo2.dataset.ruta === "anterior.facturasEstado" || campo2.dataset.ruta === "anterior.misionEstado" || campo2.dataset.ruta === "anticipos.politicaAnterior" || campo2.dataset.ruta === "anticipos.politicaNueva" || campo2.dataset.ruta === "btlBolos.activo") return;
+      if (campo2.dataset.ruta === "director.metodo" || campo2.dataset.ruta === "director.regla100" || campo2.dataset.ruta === "anterior.facturasEstado" || campo2.dataset.ruta === "anterior.misionEstado" || campo2.dataset.ruta === "anticipos.politicaAnterior" || campo2.dataset.ruta === "anticipos.politicaNueva" || campo2.dataset.ruta === "btlBolos.activo") return;
       if (campo2.type === "checkbox") asignarRuta(campo2.dataset.ruta, campo2.checked);
       else if (campo2.dataset.tipo === "texto") asignarRuta(campo2.dataset.ruta, campo2.value);
       else if (campo2.dataset.tipo === "lista-nombres") {
@@ -6744,11 +6739,6 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       }
       if (campo2.dataset.ruta === "director.regla100") {
         asignarRuta("director.regla100", campo2.value === "true");
-        avisarCambiosSinGuardar();
-        document.dispatchEvent(new Event("liquidacion-actualizada"));
-      }
-      if (campo2.dataset.ruta === "director.regla100BaseSocial") {
-        asignarRuta("director.regla100BaseSocial", campo2.value === "true");
         avisarCambiosSinGuardar();
         document.dispatchEvent(new Event("liquidacion-actualizada"));
       }
@@ -10065,7 +10055,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         parametros.pesos.baseSocial,
         baseSocial.cumplimiento,
         tope,
-        parametros.director?.regla100BaseSocial === true
+        false
       );
     }
     const serfiscal = puntosNeutroOMedido(parametros.pesos.serfiscal, comercial.serfiscal, tope);
@@ -10474,7 +10464,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const cierreFijo = cierreFijoCrudo === null || cierreFijoCrudo === void 0 || cierreFijoCrudo === "" ? null : Number(cierreFijoCrudo);
     if (Number.isFinite(cierreFijo)) {
       const cumplimiento = metaEquipo > 0 ? cierreFijo / metaEquipo : 0;
-      puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial === true);
+      puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, false);
       puntos.baseCierre = cierreFijo;
       puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
       puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;
@@ -10483,7 +10473,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     } else {
       const cierre = medidos.reduce((s, item) => s + item.baseSocial.cierre, 0);
       const cumplimiento = metaEquipo > 0 ? cierre / metaEquipo : 0;
-      puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, parametros.director.regla100BaseSocial === true);
+      puntos.baseSocial = !(metaEquipo > 0) ? null : puntosIndicador(parametros.pesos.baseSocial, cumplimiento, tope, false);
       puntos.baseCierre = cierre;
       puntos.baseMeta = metaEquipo > 0 ? metaEquipo : null;
       puntos.baseCumplimiento = !(metaEquipo > 0) ? null : cumplimiento;

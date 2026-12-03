@@ -62,8 +62,8 @@ function conservarMesesAgregados(destino, guardado) {
 function asegurarDirectorPorMes(parametros) {
   const meses = mesesDelPeriodo(parametros);
   if (!parametros.director || typeof parametros.director !== "object") parametros.director = {};
-  // Regla del 100 % en base social: desactivada (suma desde 0 %). Selector en Parámetros → Director.
-  if (parametros.director.regla100BaseSocial !== true) parametros.director.regla100BaseSocial = false;
+  // Regla del 100 % en base social: retirada. Siempre suma desde 0 % (configs viejas con Sí quedan en No).
+  parametros.director.regla100BaseSocial = false;
   if (!parametros.director.porMes || typeof parametros.director.porMes !== "object") parametros.director.porMes = {};
   meses.forEach((mes, indice) => {
     const actual = parametros.director.porMes[mes] || {};
@@ -1094,7 +1094,7 @@ function htmlFormulario() {
           </table>
         </div>`, "La meta mensual es por comercial. Si escribes una producción manual, reemplaza la del archivo."),
     director: tarjetaParam("Director comercial", [
-      "director.basico", "director.oportunidad", "director.metodo", "director.regla100", "director.regla100BaseSocial",
+      "director.basico", "director.oportunidad", "director.metodo", "director.regla100",
       "director.ajusteValor", "director.ajusteMes", "director.ajusteNota",
       "director.tasaAnterior", "director.tasaBtlAnterior", "director.tramosAnterior",
     ], camposParam(
@@ -1111,10 +1111,7 @@ function htmlFormulario() {
           <option value="false" ${d.regla100 ? "" : "selected"}>No</option>
           <option value="true" ${d.regla100 ? "selected" : ""}>Sí</option>
         </select></span></label>`,
-      `<label class="campo-param"><span class="campo-param__etiqueta">Regla del 100 % en base social</span><span class="caja-campo"><select class="entrada campo-editable" data-ruta="director.regla100BaseSocial">
-          <option value="false" ${d.regla100BaseSocial ? "" : "selected"}>No</option>
-          <option value="true" ${d.regla100BaseSocial ? "selected" : ""}>Sí</option>
-        </select></span><small class="ayuda-campo">Parámetros → Director comercial. No = suma desde 0 %; Sí = bajo 100 % da 0</small></label>`,
+      
       ...meses.flatMap((mes) => [
         campo(`director.porMes.${mes}.cierreBaseSocial`, d.porMes?.[mes]?.cierreBaseSocial, { titulo: `Cierre base social ${mes}`, ayuda: "Vacío = Pendiente" }),
         campo(`director.porMes.${mes}.metaBaseSocial`, d.porMes?.[mes]?.metaBaseSocial, { titulo: `Meta base social ${mes}`, ayuda: "Vacío = Pendiente" }),
@@ -1340,8 +1337,7 @@ export function iniciarFormularioParametros(contenedor) {
     }
     const campo = evento.target;
     if (!campo.dataset || !campo.dataset.ruta) return;
-    if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100" || campo.dataset.ruta === "director.regla100BaseSocial"
-      || campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado"
+    if (campo.dataset.ruta === "director.metodo" || campo.dataset.ruta === "director.regla100"       || campo.dataset.ruta === "anterior.facturasEstado" || campo.dataset.ruta === "anterior.misionEstado"
       || campo.dataset.ruta === "anticipos.politicaAnterior" || campo.dataset.ruta === "anticipos.politicaNueva"
       || campo.dataset.ruta === "btlBolos.activo"
     ) return;
@@ -1380,11 +1376,6 @@ export function iniciarFormularioParametros(contenedor) {
     }
     if (campo.dataset.ruta === "director.regla100") {
       asignarRuta("director.regla100", campo.value === "true");
-      avisarCambiosSinGuardar();
-      document.dispatchEvent(new Event("liquidacion-actualizada"));
-    }
-    if (campo.dataset.ruta === "director.regla100BaseSocial") {
-      asignarRuta("director.regla100BaseSocial", campo.value === "true");
       avisarCambiosSinGuardar();
       document.dispatchEvent(new Event("liquidacion-actualizada"));
     }

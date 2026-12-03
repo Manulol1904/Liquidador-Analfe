@@ -49,7 +49,7 @@ describe("meta base social por mes", () => {
     assert.equal(r.baseSocial.metaCalculada, 88);
   });
 
-  it("regla del 100 %: bajo 100 % de cumplimiento → 0 puntos", () => {
+  it("sin regla del 100 %: bajo meta aún suma puntos proporcionales", () => {
     const comercial = {
       ...comercialSintetico(),
       baseSocialInicial: 87,
@@ -63,7 +63,8 @@ describe("meta base social por mes", () => {
     };
     const bajo = liquidarComercial(comercial, [], "2026-10", p, new Map(), new Map(), []);
     assert.ok(bajo.baseSocial.cumplimiento < 1);
-    assert.equal(bajo.puntos.baseSocial, 0);
+    // 87/200 × peso 20 = 8.7 (no se corta a 0)
+    assert.equal(bajo.puntos.baseSocial, 8.7);
 
     const cumple = liquidarComercial({
       ...comercial,
