@@ -399,27 +399,16 @@ export function esJornadaAnalfista(fila, parametros) {
 /**
  * Filas de Facturación que suman a la producción del esquema anterior.
  * Fuera: Misión (va por CANTIDAD × valor fijo), BTL genérico, cultural y Jornada Analfista.
- * Excepción: BTL Bolos si el comercial participa del esquema Bolos (btlBolos /
- * btlBolosAnterior / lista) o es el responsable del mapa opcional asignacionCuenta.
+ * Excepción: BTL Bolos / Encuentros Deportivos. La atribución al asesor del Excel
+ * (o mapa opcional) la hace produccionAnterior con atribuirBtlBolosA.
  */
 export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
   if (esJornadaAnalfista(fila, parametros)) return false;
   const producto = clasificarProducto(fila?.grupo, fila?.cuenta, parametros);
   if (producto === "mision" || producto === "cultural") return false;
-  if (producto === "btl") {
-    if (!esBtlBolos(fila, parametros)) return false;
-    if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
-    if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
-    const resp = responsableBtlBolos(fila, parametros);
-    return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
-  }
+  if (producto === "btl") return esBtlBolos(fila, parametros);
   // Bolos a veces no vienen con grupo BTL; igual aplican la excepción anterior.
-  if (esBtlBolos(fila, parametros)) {
-    if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
-    if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
-    const resp = responsableBtlBolos(fila, parametros);
-    return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
-  }
+  if (esBtlBolos(fila, parametros)) return true;
   return true;
 }
 
@@ -1115,10 +1104,20 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
   // BTL Bolos: venta = BASE CANCELADA del Excel; meta fija (p. ej. $5M) aunque venta sea 0.
   const bolosProd = produccionBtlBolos(filas, comercial, mes, parametros);
   ventas.btlBolos = bolosProd.produccion;
+  // Si el Excel le atribuyó Bolos/Encuentros, participa del esquema (meta 5M + anterior).
+  if (bolosProd.produccion > 0) comercial.btlBolos = true;
   // Congreso solo mayo–julio: fuera de temporada no entra a 5.4.
   if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
 
   const metas = metasDelMes(comercial, mes, parametros);
+  if (!(Number(metas.btlBolos) > 0) && bolosProd.produccion > 0) {
+    const metaBolos = Number(parametros?.btlBolos?.meta);
+    if (parametros?.btlBolos?.activo !== false && Number.isFinite(metaBolos) && metaBolos > 0) {
+      if (!parametros.btlBolos.mes || String(parametros.btlBolos.mes) === String(mes || "")) {
+        metas.btlBolos = metaBolos;
+      }
+    }
+  }
   const ponderado = cumplimientoVentas(ventas, metas, parametros.topeCongreso, parametros.topeProducto);
   const faltantes = [...ponderado.faltantes];
   const tope = parametros.topeIndicador;

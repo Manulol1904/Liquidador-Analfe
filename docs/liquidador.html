@@ -9895,19 +9895,8 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (esJornadaAnalfista(fila3, parametros)) return false;
     const producto = clasificarProducto(fila3?.grupo, fila3?.cuenta, parametros);
     if (producto === "mision" || producto === "cultural") return false;
-    if (producto === "btl") {
-      if (!esBtlBolos(fila3, parametros)) return false;
-      if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
-      if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
-      const resp = responsableBtlBolos(fila3, parametros);
-      return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
-    }
-    if (esBtlBolos(fila3, parametros)) {
-      if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
-      if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
-      const resp = responsableBtlBolos(fila3, parametros);
-      return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
-    }
+    if (producto === "btl") return esBtlBolos(fila3, parametros);
+    if (esBtlBolos(fila3, parametros)) return true;
     return true;
   }
   function hojaCuentaParaBolosAnterior(fila3, parametros) {
@@ -10427,8 +10416,17 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     ventas.eduAt = eduReconocida;
     const bolosProd = produccionBtlBolos(filas, comercial, mes, parametros);
     ventas.btlBolos = bolosProd.produccion;
+    if (bolosProd.produccion > 0) comercial.btlBolos = true;
     if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
     const metas = metasDelMes(comercial, mes, parametros);
+    if (!(Number(metas.btlBolos) > 0) && bolosProd.produccion > 0) {
+      const metaBolos = Number(parametros?.btlBolos?.meta);
+      if (parametros?.btlBolos?.activo !== false && Number.isFinite(metaBolos) && metaBolos > 0) {
+        if (!parametros.btlBolos.mes || String(parametros.btlBolos.mes) === String(mes || "")) {
+          metas.btlBolos = metaBolos;
+        }
+      }
+    }
     const ponderado = cumplimientoVentas(ventas, metas, parametros.topeCongreso, parametros.topeProducto);
     const faltantes2 = [...ponderado.faltantes];
     const tope = parametros.topeIndicador;

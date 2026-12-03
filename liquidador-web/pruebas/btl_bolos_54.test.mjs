@@ -157,28 +157,38 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.ok(antH.lineas.some((f) => f.factura === "ENC-H"));
   });
 
-  it("Hernando con solo btlBolos: Encuentros suman en anterior y meta 5M", () => {
+  it("Hernando sin marcas: Encuentros del Excel suman en anterior y activan meta 5M", () => {
     const p = paramsSinAsignacion();
     const hernando = comercialBog("Hernando Rozo", {
       nombreFacturacion: "Hernando Rozo",
-      btlBolos: true,
+      btlBolos: false,
       btlBolosAnterior: false,
     });
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 10_000_000, fecha: fecha(10), estado: ESTADO, factura: "E1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 38_973_810, fecha: fecha(10), estado: ESTADO, factura: "E1" },
       {
         elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "BTL",
-        subgrupo: "Encuentros Deportivos", cuenta: "41702006 Even",
-        base: 3_000_000, fecha: fecha(12), estado: ESTADO, factura: "ENC",
+        subgrupo: "Encuentros Deportivos", cuenta: "41702006 Eventos Deportivos Bolos",
+        base: 5_250_000, fecha: fecha(19), estado: ESTADO, factura: "FV FEC 15375",
+      },
+      {
+        elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "BTL",
+        subgrupo: "Encuentros Deportivos", cuenta: "41702006 Eventos Deportivos Bolos",
+        base: 2_100_000, fecha: fecha(19), estado: ESTADO, factura: "FV FEC 15376",
+      },
+      {
+        elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "BTL",
+        subgrupo: "Encuentros Deportivos", cuenta: "41702006 Eventos Deportivos Bolos",
+        base: 1_050_000, fecha: fecha(19), estado: ESTADO, factura: "FV FEC 15377",
       },
     ];
-    assert.equal(metaBtlBolosDelMes(hernando, MES, p), 5_000_000);
     const ant = produccionAnterior(filas, hernando, MES, p);
-    assert.equal(ant.produccionBase, 13_000_000);
-    assert.ok(ant.lineas.some((f) => f.factura === "ENC"));
+    assert.equal(ant.produccionBase, 38_973_810 + 8_400_000);
+    assert.equal(ant.lineas.filter((f) => String(f.factura).includes("1537")).length, 3);
     const liq = liquidarComercial(hernando, filas, MES, p, new Map(), new Map(), [], []);
+    assert.equal(liq.anteriorTramos.produccionBase, 38_973_810 + 8_400_000);
     assert.equal(liq.metas.btlBolos, 5_000_000);
-    assert.equal(liq.ventas.btlBolos, 3_000_000);
+    assert.equal(liq.ventas.btlBolos, 8_400_000);
   });
 
   it("noviembre: Hernando Encuentros Deportivos cuentan con meta 5M (mes vacío)", () => {
