@@ -765,7 +765,7 @@ function marcasBtlBolos(parametros) {
   const marcas = parametros?.btlBolos?.marcasCuenta;
   const lista = Array.isArray(marcas) && marcas.length
     ? marcas.map(texto).filter(Boolean)
-    : ["bolos", "27209528", "encuentros"];
+    : ["bolos", "27209528", "encuentros deportivos"];
   const extras = [parametros?.encuentros?.etiqueta, parametros?.encuentros?.cuenta].map(texto).filter(Boolean);
   for (const extra of extras) {
     if (!lista.includes(extra)) lista.push(extra);

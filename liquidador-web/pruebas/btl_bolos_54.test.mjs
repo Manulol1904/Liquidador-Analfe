@@ -180,7 +180,7 @@ describe("BTL Bolos en 5.4 y anterior", () => {
 
   it("Tatiana: Bolos de hoja BTL (elegida=false) suman en política anterior", () => {
     const p = structuredClone(PARAMETROS_INICIALES);
-    p.btlBolos.asignacionCuenta = [{ marcas: ["27209528", "encuentros"], responsable: "Tatiana" }];
+    p.btlBolos.asignacionCuenta = [{ marcas: ["27209528", "encuentros deportivos"], responsable: "Tatiana" }];
     const tatiana = comercialBog("Tatiana Acuña", {
       nombreFacturacion: "Tatiana Acuña",
       nombreCorto: "Tatiana",
@@ -232,6 +232,35 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.equal(ant.produccionBase, 5_000_000 + 3_000_000 + 1_200_000);
     assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-H"));
     assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-T"));
+  });
+
+  it("no marca como Bolos el Encuentro de Contadores (Educación)", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    assert.equal(esBtlBolos({
+      grupo: "Educación",
+      subgrupo: "Encuentros",
+      cuenta: "41601601 Encuentro de Contadores Inscripción",
+      base: 1_299_000,
+    }, p), false);
+  });
+
+  it("Tatiana: solo sus Bolos 27209528; no arrastra Encuentro de Contadores de otra asesora", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    p.anticipos.politicaAnterior = "excluir";
+    const tatiana = comercialBog("Tatiana Acuña", {
+      nombreFacturacion: "Tatiana Acuña",
+      nombreCorto: "Tatiana",
+      btlBolos: true,
+      btlBolosAnterior: true,
+    });
+    const filas = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "Educación", cuenta: "41601103", base: 35_549_090, fecha: fecha(10), estado: ESTADO, factura: "E1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "BTL", subgrupo: "Encuentros Deportivos", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 8_400_000, fecha: fecha(20), estado: ESTADO, factura: "BOLOS" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Oriette Henriquez", grupo: "Educación", subgrupo: "Encuentros", cuenta: "41601601 Encuentro de Contadores Inscripción", base: 1_299_000, fecha: fecha(15), estado: ESTADO, factura: "ENC-ORI" },
+    ];
+    const ant = produccionAnterior(filas, tatiana, MES, p);
+    assert.equal(ant.produccionBase, 43_949_090);
+    assert.equal(ant.lineas.some((f) => f.factura === "ENC-ORI"), false);
   });
 
   it("Tatiana: Bolos Facturación suman aunque estado sea NO CANCELADA o vacío", () => {

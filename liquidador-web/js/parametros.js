@@ -174,7 +174,10 @@ function asegurarGerencia(parametros) {
     if (!Array.isArray(parametros.btlBolos.marcasCuenta) || !parametros.btlBolos.marcasCuenta.length) {
       parametros.btlBolos.marcasCuenta = clonar(base.btlBolos.marcasCuenta);
     } else {
-      // Asegura marca «encuentros» (subgrupo Encuentros Deportivos) en configs guardadas.
+      // Quita marca corta «encuentros» (pegaba Encuentro de Contadores) y alinea al base.
+      parametros.btlBolos.marcasCuenta = parametros.btlBolos.marcasCuenta.filter(
+        (m) => String(m || "").toLowerCase().trim() !== "encuentros"
+      );
       const marcas = parametros.btlBolos.marcasCuenta.map((m) => String(m || "").toLowerCase());
       for (const extra of base.btlBolos.marcasCuenta || []) {
         if (!marcas.includes(String(extra || "").toLowerCase())) {
@@ -294,12 +297,12 @@ export const PARAMETROS_INICIALES = {
     meta: 5_000_000,
     /** Meta de BTL Bolos del director en 5.4 (fija). */
     metaDirector: 15_000_000,
-    marcasCuenta: ["bolos", "27209528", "encuentros"],
+    marcasCuenta: ["bolos", "27209528", "encuentros deportivos"],
     /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
     comerciales: [],
     /** Si la cuenta coincide, se atribuye a responsable aunque el asesor Excel sea otro. */
     asignacionCuenta: [
-      { marcas: ["27209528", "encuentros"], responsable: "Tatiana" },
+      { marcas: ["27209528", "encuentros deportivos"], responsable: "Tatiana" },
     ],
   },
   productos: [
