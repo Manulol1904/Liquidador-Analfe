@@ -1,5 +1,5 @@
 /**
- * BTL Bolos: venta Excel, meta fija (Tatiana/Hernando), anterior solo Tatiana.
+ * BTL Bolos: venta Excel, meta fija, mapa cuenta→responsable (27209528 → Tatiana).
  * node --test pruebas/btl_bolos_54.test.mjs
  */
 import { describe, it } from "node:test";
@@ -33,6 +33,13 @@ function comercialBog(nombre, extras = {}) {
   });
 }
 
+/** Parámetros sin mapa (pruebas de marca legacy btlBolos). */
+function paramsSinAsignacion() {
+  const p = structuredClone(PARAMETROS_INICIALES);
+  p.btlBolos.asignacionCuenta = [];
+  return p;
+}
+
 describe("BTL Bolos en 5.4 y anterior", () => {
   it("detecta cuenta Bolos y meta 5M", () => {
     assert.equal(esBtlBolos({ grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos" }, PARAMETROS_INICIALES), true);
@@ -40,13 +47,13 @@ describe("BTL Bolos en 5.4 y anterior", () => {
   });
 
   it("meta solo con marca btlBolos (Leidy sin marca = 0)", () => {
-    const p = structuredClone(PARAMETROS_INICIALES);
+    const p = paramsSinAsignacion();
     assert.equal(metaBtlBolosDelMes({ nombre: "A", btlBolos: true }, MES, p), 5_000_000);
     assert.equal(metaBtlBolosDelMes({ nombre: "Leidy", btlBolos: false }, MES, p), 0);
   });
 
   it("venta desde Excel; meta fija aunque venta 0", () => {
-    const p = structuredClone(PARAMETROS_INICIALES);
+    const p = paramsSinAsignacion();
     const comercial = comercialBog("NombreBog", { btlBolos: true });
     const r0 = liquidarComercial(comercial, [], MES, p, new Map(), new Map(), [], []);
     assert.equal(r0.ventas.btlBolos, 0);
@@ -63,7 +70,7 @@ describe("BTL Bolos en 5.4 y anterior", () => {
   });
 
   it("director 5.4: meta Bolos fija 15M", () => {
-    const p = structuredClone(PARAMETROS_INICIALES);
+    const p = paramsSinAsignacion();
     assert.equal(p.btlBolos.metaDirector, 15_000_000);
     const t = liquidarComercial(comercialBog("T", { btlBolos: true }), [], MES, p, new Map(), new Map(), [], []);
     const h = liquidarComercial(comercialBog("H", { btlBolos: true }), [], MES, p, new Map(), new Map(), [], []);
@@ -105,5 +112,48 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.ok(total.lineas.some((f) => f.factura === "BOLOS"));
     assert.ok(total.lineas.some((f) => f.factura === "BOLOS-H"));
     assert.equal(total.lineas.some((f) => f.factura === "BTL-X"), false);
+  });
+
+  it("mapa cuenta→responsable: Hernando sin bolos; Tatiana los recibe; total igual", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    p.btlBolos.asignacionCuenta = [{ marcas: ["27209528"], responsable: "Tatiana" }];
+
+    const tatiana = comercialBog("Tatiana", { btlBolos: true, btlBolosAnterior: true });
+    const hernando = comercialBog("Hernando", { btlBolos: true, btlBolosAnterior: false });
+
+    const filas = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "Educación", cuenta: "41601103", base: 8_000_000, fecha: fecha(10), estado: ESTADO, factura: "E-H" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 2_500_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS-H" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "Educación", cuenta: "41601103", base: 9_000_000, fecha: fecha(11), estado: ESTADO, factura: "E-T" },
+    ];
+
+    const sinMapa = paramsSinAsignacion();
+    const totalSinMapa = produccionTotalMes(filas, MES, sinMapa);
+    const totalConMapa = produccionTotalMes(filas, MES, p);
+    assert.equal(totalConMapa.base, totalSinMapa.base);
+    assert.equal(totalConMapa.base, 8_000_000 + 2_500_000 + 9_000_000);
+
+    assert.equal(metaBtlBolosDelMes(hernando, MES, p), 0);
+    assert.equal(metaBtlBolosDelMes(tatiana, MES, p), 5_000_000);
+
+    const prodH = produccionBtlBolos(filas, hernando, MES, p);
+    const prodT = produccionBtlBolos(filas, tatiana, MES, p);
+    assert.equal(prodH.produccion, 0);
+    assert.equal(prodH.lineas.length, 0);
+    assert.equal(prodT.produccion, 2_500_000);
+    assert.ok(prodT.lineas.some((f) => f.factura === "BOLOS-H"));
+
+    const liqH = liquidarComercial(hernando, filas, MES, p, new Map(), new Map(), [], []);
+    const liqT = liquidarComercial(tatiana, filas, MES, p, new Map(), new Map(), [], []);
+    assert.equal(liqH.metas.btlBolos, 0);
+    assert.equal(liqH.ventas.btlBolos, 0);
+    assert.equal(liqT.metas.btlBolos, 5_000_000);
+    assert.equal(liqT.ventas.btlBolos, 2_500_000);
+
+    const antT = produccionAnterior(filas, tatiana, MES, p);
+    const antH = produccionAnterior(filas, hernando, MES, p);
+    assert.ok(antT.lineas.some((f) => f.factura === "BOLOS-H"));
+    assert.equal(antH.lineas.some((f) => f.factura === "BOLOS-H"), false);
+    assert.equal(antH.produccionBase, 8_000_000);
   });
 });

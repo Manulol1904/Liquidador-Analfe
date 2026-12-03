@@ -4,6 +4,7 @@
  */
 
 import { encabezadoDe, encabezadoDirector } from "./encabezados.js";
+import { resolverPerfil } from "./perfiles_comerciales.js";
 import { normalizar, obtenerControlHoja4, obtenerEventos, obtenerEventosProduccion, obtenerFacturacion, obtenerFacturaAEvento, obtenerProduccionDetalle, obtenerBtlEventos, textoClave } from "./carga.js";
 import { obtenerEventosBtlImportados } from "./btlArchivos.js";
 import { comisionBtlAnterior, describirTramo, detalleBtlAnteriorEvento, liquidarMes } from "./calculos.js";
@@ -373,29 +374,64 @@ function dineroFirmado(valor) {
 
 function cifrasPersona(comercial) {
   const parametros = obtenerParametros();
+  const perfil = resolverPerfil(comercial);
+  if (perfil) {
+    return {
+      imr: perfil.tipo_base === "IMR" ? perfil.base_aplicada : (perfil.imr ?? perfil.objetivo_100),
+      maximo: perfil.ingreso_maximo,
+      perfil,
+    };
+  }
   const imr = comercial.basico === null || comercial.oportunidad === null ? null : comercial.basico + comercial.oportunidad;
   const maximo = imr === null ? null : comercial.basico + parametros.topeIndicador * comercial.oportunidad;
-  return { imr, maximo };
+  return { imr, maximo, perfil: null };
 }
 
 /**
- * v24 · Perfil de compensación: fichas con básico, oportunidad, IMR y tope.
- * Solo presenta cifras que ya existen: IMR y máximo salen de cifrasPersona (básico + oportunidad,
- * básico + topeIndicador × oportunidad); la variable al tope es máximo − básico. Sin fórmulas nuevas.
+ * v26 · Perfil de compensación comercial: Básico, Base aplicada (IMR o mediana),
+ * Objetivo 100, Oportunidad, Variable máxima, Ingreso máximo (+ esquema).
+ * Director sigue el layout anterior (básico / oportunidad / IMR / tope).
  */
-function perfilCompensacion({ basico, oportunidad, imr, maximo, esquema, conTransicion, imprimir = false }) {
-  const tope = porcentaje(obtenerParametros().topeIndicador, 0);
-  const cien = porcentaje(1, 0);
-  const variableTope = maximo === null || maximo === undefined || basico === null || basico === undefined ? null : maximo - basico;
+function perfilCompensacion({
+  basico, oportunidad, imr, maximo, esquema, conTransicion, imprimir = false,
+  perfil = null, modo = "comercial",
+}) {
   const esquemaTexto = !esquema || esquema === "pendiente" ? "Pendiente" : nombreEsquema(esquema);
-  const fichas = [
-    { etiqueta: "Salario básico", valor: moneda(basico), ayuda: "Fijo mensual" },
-    { etiqueta: `Variable al ${cien}`, valor: moneda(oportunidad), ayuda: "Oportunidad" },
-    { etiqueta: "IMR", valor: moneda(imr), ayuda: "= básico + oportunidad", clase: "perfil-comp__ficha--imr" },
-    { etiqueta: `Variable al ${tope}`, valor: moneda(variableTope), ayuda: `= oportunidad × ${tope}` },
-    { etiqueta: "Ingreso máximo", valor: moneda(maximo), ayuda: `= básico + variable al ${tope}`, clase: "perfil-comp__ficha--tope" },
-    { etiqueta: "Esquema que se paga", valor: escaparHtml(esquemaTexto), ayudaHtml: conTransicion === undefined ? "" : `Básico + pago: <span class="sin-corte">${escaparHtml(moneda(conTransicion))}</span>`, clase: `perfil-comp__ficha--esquema perfil-comp__ficha--${escaparHtml(esquema || "pendiente")}` },
-  ];
+  const fichaEsquema = {
+    etiqueta: "Esquema que se paga",
+    valor: escaparHtml(esquemaTexto),
+    ayudaHtml: conTransicion === undefined ? "" : `Básico + pago: <span class="sin-corte">${escaparHtml(moneda(conTransicion))}</span>`,
+    clase: `perfil-comp__ficha--esquema perfil-comp__ficha--${escaparHtml(esquema || "pendiente")}`,
+  };
+
+  let fichas;
+  if (modo === "director" || !perfil) {
+    const tope = porcentaje(obtenerParametros().topeIndicador, 0);
+    const cien = porcentaje(1, 0);
+    const variableTope = maximo === null || maximo === undefined || basico === null || basico === undefined ? null : maximo - basico;
+    fichas = [
+      { etiqueta: "Salario básico", valor: moneda(basico), ayuda: "Fijo mensual" },
+      { etiqueta: `Variable al ${cien}`, valor: moneda(oportunidad), ayuda: "Oportunidad" },
+      { etiqueta: "IMR", valor: moneda(imr), ayuda: "= básico + oportunidad", clase: "perfil-comp__ficha--imr" },
+      { etiqueta: `Variable al ${tope}`, valor: moneda(variableTope), ayuda: `= oportunidad × ${tope}` },
+      { etiqueta: "Ingreso máximo", valor: moneda(maximo), ayuda: `= básico + variable al ${tope}`, clase: "perfil-comp__ficha--tope" },
+      fichaEsquema,
+    ];
+  } else {
+    const etiquetaBase = perfil.etiqueta_base || (perfil.tipo_base === "VALOR_REF"
+      ? "Ingreso mensual objetivo (Mediana mercado)"
+      : "IMR");
+    fichas = [
+      { etiqueta: "Básico", valor: moneda(perfil.basico ?? basico), ayuda: "Fijo mensual" },
+      { etiqueta: etiquetaBase, valor: moneda(perfil.base_aplicada), ayuda: "Base aplicada", clase: "perfil-comp__ficha--imr perfil-comp__ficha--etiqueta-larga" },
+      { etiqueta: "Objetivo 100", valor: moneda(perfil.objetivo_100), ayuda: "= base aplicada" },
+      { etiqueta: "Oportunidad", valor: moneda(perfil.oportunidad ?? oportunidad), ayuda: "= Objetivo 100 − Básico" },
+      { etiqueta: "Variable máxima", valor: moneda(perfil.variable_maxima), ayuda: "= ROUND(Oportunidad × 1,20)" },
+      { etiqueta: "Ingreso máximo", valor: moneda(perfil.ingreso_maximo ?? maximo), ayuda: "= Básico + Variable máxima", clase: "perfil-comp__ficha--tope" },
+      fichaEsquema,
+    ];
+  }
+
   return `<div class="perfil-comp__fichas${imprimir ? " perfil-comp__fichas--imp" : ""}">${fichas.map((ficha) => `
     <div class="perfil-comp__ficha${ficha.clase ? ` ${ficha.clase}` : ""}">
       <span class="perfil-comp__etiqueta">${escaparHtml(ficha.etiqueta)}</span>
@@ -957,7 +993,7 @@ function detalleFacturasImpresion(resultado) {
 
 function fichaImpresion(resultado) {
   const comercial = resultado.comercial;
-  const { imr, maximo } = cifrasPersona(comercial);
+  const { imr, maximo, perfil } = cifrasPersona(comercial);
   const transicion = obtenerParametros().transicion || {};
   const pie = `Simulación. No es un pago oficial · ${escaparHtml(resultado.nombre)} · ${escaparHtml(mesTitulo(mesActual()))}`;
   const { grupos, claves } = gruposFacturas(resultado);
@@ -990,7 +1026,7 @@ function fichaImpresion(resultado) {
           <strong>Reporte</strong>
         </div>
       </header>
-      ${perfilCompensacion({ basico: comercial.basico, oportunidad: comercial.oportunidad, imr, maximo, esquema: resultado.transicion.esquema, conTransicion, imprimir: true })}
+      ${perfilCompensacion({ basico: comercial.basico, oportunidad: comercial.oportunidad, imr, maximo, esquema: resultado.transicion.esquema, conTransicion, imprimir: true, perfil })}
       ${tarjetasPagoImpresion(resultado)}
       <p class="imp-nota">Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
       ${bloque("5.8 Resultado", `${tabla58(resultado, false)}${curvaImpresion(resultado)}`, "bloque-imp--58")}
@@ -1233,6 +1269,7 @@ function fichaImpresionDirector(liquidacion) {
         esquema: director.transicion?.esquema,
         conTransicion,
         imprimir: true,
+        modo: "director",
       })}
       ${tarjetasPagoImpresionDirector(liquidacion)}
       <p class="imp-nota">Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
@@ -1647,6 +1684,7 @@ function pintarDirector(liquidacion) {
           maximo: cifrasPersona(parametros.director).maximo,
           esquema: director.transicion?.esquema,
           conTransicion: parametros.director.basico === null || director.transicion?.pagada === null || director.transicion?.pagada === undefined ? null : parametros.director.basico + director.transicion.pagada,
+          modo: "director",
         })}
       </section>
       ${encabezadoPagosDirector(liquidacion)}
@@ -3156,7 +3194,7 @@ function pintarDetalle(liquidacion) {
   }
   const activo = liquidacion.resultados.find((item) => item.nombre === comercialVisible) || liquidacion.resultados[0];
   const opciones = nombres.map((nombre) => `<option value="${escaparHtml(nombre)}" ${nombre === comercialVisible ? "selected" : ""}>${escaparHtml(nombre)}</option>`).join("");
-  const { imr, maximo } = cifrasPersona(activo.comercial);
+  const { imr, maximo, perfil } = cifrasPersona(activo.comercial);
   const subtitulo = [encabezadoDe(activo.comercial).cargo || "Comercial", mesTitulo(mesActual())].filter(Boolean).join(" · ");
   const basicoActivo = activo.comercial.basico;
   const conTransicionActivo = basicoActivo === null || activo.transicion.pagada === null ? null : basicoActivo + activo.transicion.pagada;
@@ -3185,7 +3223,7 @@ function pintarDetalle(liquidacion) {
         <h2 class="perfil-comp__nombre">${escaparHtml(activo.nombre)}</h2>
         <p class="perfil-comp__cargo">${escaparHtml(subtitulo)}</p>
       </div>
-      ${perfilCompensacion({ basico: basicoActivo, oportunidad: activo.comercial.oportunidad, imr, maximo, esquema: activo.transicion.esquema, conTransicion: conTransicionActivo })}
+      ${perfilCompensacion({ basico: basicoActivo, oportunidad: activo.comercial.oportunidad, imr, maximo, esquema: activo.transicion.esquema, conTransicion: conTransicionActivo, perfil })}
     </section>
     ${liquidacion.resultados.map((item) => htmlFicha(item, item.nombre === comercialVisible)).join("")}`;
   panel.querySelector("#elige-comercial").addEventListener("change", (evento) => {

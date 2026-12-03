@@ -6,6 +6,7 @@
 import { iniciarCarga, obtenerEventos, obtenerFacturacion, obtenerProduccionDetalle } from "./carga.js";
 import { iniciarFormularioParametros, obtenerParametros } from "./parametros.js";
 import { cargarEncabezadosLocales } from "./encabezados.js";
+import { cargarPerfilesLocales } from "./perfiles_comerciales.js";
 import { pintarVistas } from "./vistas.js?v=20261123h";
 import { iniciarUiTablas } from "./ui_tablas.js";
 import {
@@ -197,6 +198,8 @@ document.querySelector("#mes-carga")?.addEventListener("change", () => {
 });
 // Encabezados (datos personales locales). Con Live Server se leen de datos/encabezados_comerciales.json; si no, botón en Cargar.
 cargarEncabezadosLocales();
+// Perfiles de compensación (privado/perfiles_comerciales.json). Plantilla: config/perfiles_comerciales.example.json.
+cargarPerfilesLocales();
 
 const guardada = DESDE_HASH[location.hash.slice(1)] || sessionStorage.getItem("analfe-pestana") || "cargar";
 mostrarPanel(REQUIERE_FACTURACION.has(guardada) && !hayFacturacion() ? "cargar" : guardada);

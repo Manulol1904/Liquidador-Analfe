@@ -345,10 +345,14 @@ export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
  * Estado de facturas: anterior.facturasEstado. Cultural no entra.
  */
 export function produccionAnterior(filas, comercial, mes, parametros) {
-  const candidatas = filas.filter((fila) => fila.elegida === true && !asesorVacio(fila) && mismaPersona(fila.asesor, comercial)
-    && cuentaEstadoFacturaAnterior(fila, parametros)
-    && fila.fecha instanceof Date && fechaEnMes(fila.fecha, mes)
-    && cuentaEnProduccionAnterior(fila, parametros, comercial));
+  const candidatas = filas.filter((fila) => {
+    if (fila.elegida !== true || asesorVacio(fila)) return false;
+    if (!cuentaEstadoFacturaAnterior(fila, parametros)) return false;
+    if (!(fila.fecha instanceof Date) || !fechaEnMes(fila.fecha, mes)) return false;
+    if (!cuentaEnProduccionAnterior(fila, parametros, comercial)) return false;
+    if (esBtlBolos(fila, parametros)) return atribuirBtlBolosA(fila, comercial, parametros);
+    return mismaPersona(fila.asesor, comercial);
+  });
   const lineasSinAnticipos = candidatas.filter((fila) => !esCuentaAnticipo(fila.cuenta, parametros));
   const lineas = candidatas.filter((fila) => cuentaFilaAnticipo(fila, parametros, "anterior"));
   const sumar = (lista) => lista.reduce((suma, fila) => suma + (Number(fila.base) || 0), 0);
@@ -735,13 +739,62 @@ export function esBtlBolos(fila, parametros) {
   return lista.some((marca) => marca && cuenta.includes(marca));
 }
 
-/** ¿Este comercial tiene meta de BTL Bolos en el mes? (marca equipo o lista en parámetros). */
-export function comercialConMetaBtlBolos(comercial, parametros) {
+function coincideResponsableNombre(responsable, comercial) {
+  const r = texto(responsable);
+  if (!r || !comercial) return false;
+  return r === texto(comercial.nombre) || r === texto(comercial.nombreFacturacion) || r === texto(comercial.nombreCorto);
+}
+
+/**
+ * Responsable configurado para la cuenta Bolos (mapa asignacionCuenta).
+ * Si no hay mapa que aplique, null → se usa el asesor de la fila.
+ */
+export function responsableBtlBolos(fila, parametros) {
+  if (!esBtlBolos(fila, parametros)) return null;
+  const cuenta = texto(fila?.cuenta);
+  const asignaciones = Array.isArray(parametros?.btlBolos?.asignacionCuenta) ? parametros.btlBolos.asignacionCuenta : [];
+  for (const item of asignaciones) {
+    const marcas = Array.isArray(item?.marcas) ? item.marcas.map(texto).filter(Boolean) : [];
+    if (!marcas.length || !item?.responsable) continue;
+    if (marcas.some((marca) => cuenta.includes(marca))) return String(item.responsable).trim();
+  }
+  return null;
+}
+
+/** ¿La fila Bolos cuenta para este comercial? (mapa cuenta→responsable o asesor). */
+export function atribuirBtlBolosA(fila, comercial, parametros) {
+  if (!esBtlBolos(fila, parametros) || !comercial) return false;
+  const mapeado = responsableBtlBolos(fila, parametros);
+  if (mapeado) return coincideResponsableNombre(mapeado, comercial);
+  return mismaPersona(fila.asesor, comercial);
+}
+
+function legacyConMetaBtlBolos(comercial, parametros) {
   const lista = (parametros?.btlBolos?.comerciales || []).map((nombre) => texto(nombre)).filter(Boolean);
   if (lista.length) {
     return lista.includes(texto(comercial?.nombre)) || lista.includes(texto(comercial?.nombreFacturacion));
   }
   return comercial?.btlBolos === true;
+}
+
+/** ¿Este comercial tiene meta de BTL Bolos en el mes? (asignación por cuenta o marca legacy). */
+export function comercialConMetaBtlBolos(comercial, parametros) {
+  const asignaciones = Array.isArray(parametros?.btlBolos?.asignacionCuenta) ? parametros.btlBolos.asignacionCuenta : [];
+  if (asignaciones.some((item) => coincideResponsableNombre(item?.responsable, comercial))) return true;
+
+  if (!legacyConMetaBtlBolos(comercial, parametros)) return false;
+
+  // Si las marcas de Bolos del parámetro están cubiertas por una asignación a otro,
+  // el legacy no recibe meta (p. ej. Hernando con btlBolos y 27209528 → Tatiana).
+  const marcasCfg = Array.isArray(parametros?.btlBolos?.marcasCuenta) && parametros.btlBolos.marcasCuenta.length
+    ? parametros.btlBolos.marcasCuenta.map(texto)
+    : ["bolos", "27209528"];
+  const hayAsignacionSobreMarcas = asignaciones.some((item) => {
+    const marcas = Array.isArray(item?.marcas) ? item.marcas.map(texto) : [];
+    return marcas.some((marca) => marcasCfg.some((mc) => mc.includes(marca) || marca.includes(mc)));
+  });
+  if (hayAsignacionSobreMarcas) return false;
+  return true;
 }
 
 /**
@@ -759,14 +812,15 @@ export function metaBtlBolosDelMes(comercial, mes, parametros) {
 /**
  * BTL Bolos en 5.4: suma de BASE de Producción/Facturación (CANCELADA del mes).
  * La meta es aparte (metaBtlBolosDelMes). No pasa por 5.11.5.
+ * Atribución por mapa cuenta→responsable cuando existe.
  */
 export function produccionBtlBolos(filas, comercial, mes, parametros) {
   const cfg = parametros?.btlBolos;
   if (!cfg || cfg.activo === false) return { produccion: 0, lineas: [] };
   if (cfg.mes && String(cfg.mes) !== String(mes || "")) return { produccion: 0, lineas: [] };
   const lineas = (filas || []).filter((fila) => {
-    if (asesorVacio(fila) || !mismaPersona(fila.asesor, comercial)) return false;
-    if (!esBtlBolos(fila, parametros)) return false;
+    if (asesorVacio(fila) || !esBtlBolos(fila, parametros)) return false;
+    if (!atribuirBtlBolosA(fila, comercial, parametros)) return false;
     return esRecaudo(fila, mes, parametros);
   });
   return {

@@ -174,6 +174,9 @@ function asegurarGerencia(parametros) {
     if (!Array.isArray(parametros.btlBolos.marcasCuenta) || !parametros.btlBolos.marcasCuenta.length) {
       parametros.btlBolos.marcasCuenta = clonar(base.btlBolos.marcasCuenta);
     }
+    if (!Array.isArray(parametros.btlBolos.asignacionCuenta)) {
+      parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta || []);
+    }
     if (!Number.isFinite(Number(parametros.btlBolos.meta)) || Number(parametros.btlBolos.meta) <= 0) {
       parametros.btlBolos.meta = base.btlBolos.meta;
     }
@@ -282,6 +285,10 @@ export const PARAMETROS_INICIALES = {
     marcasCuenta: ["bolos", "27209528"],
     /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
     comerciales: [],
+    /** Si la cuenta coincide, se atribuye a responsable aunque el asesor Excel sea otro. */
+    asignacionCuenta: [
+      { marcas: ["27209528"], responsable: "Tatiana" },
+    ],
   },
   productos: [
     { clave: "educacion", nombre: "Educación", marcas: ["educ"] },

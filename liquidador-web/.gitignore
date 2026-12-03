@@ -1,6 +1,10 @@
 # Datos personales de los comerciales: no se versionan ni se comparten
 datos/encabezados_comerciales.json
 
+# Perfiles de compensación con datos reales (usar config/perfiles_comerciales.example.json)
+privado/
+!privado/.gitkeep
+
 # v16
 js/equipo.js
 js/parametros.js.antes_v16

@@ -1,0 +1,68 @@
+{
+  "_doc": "Plantilla de perfiles de compensación (PCV-COM-001). Copiar a privado/perfiles_comerciales.json y completar. tipo_base: IMR | VALOR_REF. Si fijo=true (p. ej. C6), no se recalculan oportunidad / variable máxima / ingreso máximo: se usan los campos del JSON. Fórmulas normales: Objetivo 100 = base (imr o valor_referencia); Oportunidad = Objetivo 100 − Básico; Variable máxima = ROUND(Oportunidad × topeVariable); Ingreso máximo = Básico + Variable máxima.",
+  "version": 1,
+  "topeVariable": 1.2,
+  "perfiles": [
+    {
+      "id": "C1",
+      "nombre": "C1",
+      "tipo_base": "IMR",
+      "basico": 3000000,
+      "imr": 8000000,
+      "valor_referencia": null
+    },
+    {
+      "id": "C2",
+      "nombre": "C2",
+      "tipo_base": "IMR",
+      "basico": 3200000,
+      "imr": 7500000,
+      "valor_referencia": null
+    },
+    {
+      "id": "C3",
+      "nombre": "C3",
+      "tipo_base": "VALOR_REF",
+      "basico": 2800000,
+      "imr": null,
+      "valor_referencia": 6500000
+    },
+    {
+      "id": "C4",
+      "nombre": "C4",
+      "tipo_base": "IMR",
+      "basico": 2900000,
+      "imr": 7200000,
+      "valor_referencia": null
+    },
+    {
+      "id": "C5",
+      "nombre": "C5",
+      "tipo_base": "VALOR_REF",
+      "basico": 3100000,
+      "imr": null,
+      "valor_referencia": 7000000
+    },
+    {
+      "id": "C6",
+      "nombre": "C6",
+      "tipo_base": "IMR",
+      "fijo": true,
+      "basico": 3500000,
+      "imr": 4267359,
+      "valor_referencia": null,
+      "objetivo_100": 4267359,
+      "oportunidad": 767359,
+      "variable_maxima": 920831,
+      "ingreso_maximo": 4420831
+    },
+    {
+      "id": "C7",
+      "nombre": "C7",
+      "tipo_base": "IMR",
+      "basico": 2700000,
+      "imr": 6800000,
+      "valor_referencia": null
+    }
+  ]
+}
