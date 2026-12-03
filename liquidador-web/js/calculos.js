@@ -399,8 +399,8 @@ export function esJornadaAnalfista(fila, parametros) {
 /**
  * Filas de Facturación que suman a la producción del esquema anterior.
  * Fuera: Misión (va por CANTIDAD × valor fijo), BTL genérico, cultural y Jornada Analfista.
- * Excepción: BTL Bolos si el comercial tiene btlBolosAnterior o es el responsable
- * del mapa opcional asignacionCuenta (vacío = asesor Excel).
+ * Excepción: BTL Bolos si el comercial participa del esquema Bolos (btlBolos /
+ * btlBolosAnterior / lista) o es el responsable del mapa opcional asignacionCuenta.
  */
 export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
   if (esJornadaAnalfista(fila, parametros)) return false;
@@ -408,13 +408,15 @@ export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
   if (producto === "mision" || producto === "cultural") return false;
   if (producto === "btl") {
     if (!esBtlBolos(fila, parametros)) return false;
-    if (comercial?.btlBolosAnterior === true) return true;
+    if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
+    if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
     const resp = responsableBtlBolos(fila, parametros);
     return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
   }
   // Bolos a veces no vienen con grupo BTL; igual aplican la excepción anterior.
   if (esBtlBolos(fila, parametros)) {
-    if (comercial?.btlBolosAnterior === true) return true;
+    if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
+    if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
     const resp = responsableBtlBolos(fila, parametros);
     return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
   }
@@ -889,11 +891,9 @@ export function atribuirBtlBolosA(fila, comercial, parametros) {
 }
 
 function legacyConMetaBtlBolos(comercial, parametros) {
-  const lista = (parametros?.btlBolos?.comerciales || []).map((nombre) => texto(nombre)).filter(Boolean);
-  if (lista.length) {
-    return lista.includes(texto(comercial?.nombre)) || lista.includes(texto(comercial?.nombreFacturacion));
-  }
-  return comercial?.btlBolos === true;
+  if (comercial?.btlBolos === true) return true;
+  const lista = (parametros?.btlBolos?.comerciales || []).filter(Boolean);
+  return lista.some((nombre) => coincideResponsableNombre(nombre, comercial));
 }
 
 /** ¿Este comercial tiene meta de BTL Bolos en el mes? (asignación por cuenta o marca legacy). */

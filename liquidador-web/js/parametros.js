@@ -175,7 +175,7 @@ function asegurarGerencia(parametros) {
   } else {
     parametros.btlBolos = { ...clonar(base.btlBolos), ...parametros.btlBolos };
     if (!Array.isArray(parametros.btlBolos.comerciales)) {
-      parametros.btlBolos.comerciales = clonar(base.btlBolos.comerciales);
+      parametros.btlBolos.comerciales = clonar(base.btlBolos.comerciales || []);
     }
     if (!Array.isArray(parametros.btlBolos.marcasCuenta) || !parametros.btlBolos.marcasCuenta.length) {
       parametros.btlBolos.marcasCuenta = clonar(base.btlBolos.marcasCuenta);
@@ -330,7 +330,7 @@ export const PARAMETROS_INICIALES = {
     /** Meta de BTL Bolos del director en 5.4 (fija). */
     metaDirector: 15_000_000,
     marcasCuenta: ["bolos", "27209528", "encuentros deportivos"],
-    /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
+    /** Lista opcional; vacía = comerciales con btlBolos: true (equipo/encabezados). */
     comerciales: [],
     /** Vacío = atribuye al asesor de la fila (no hardcodear a un comercial). */
     asignacionCuenta: [],

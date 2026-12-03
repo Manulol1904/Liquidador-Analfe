@@ -5668,7 +5668,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     } else {
       parametros.btlBolos = { ...clonar(base.btlBolos), ...parametros.btlBolos };
       if (!Array.isArray(parametros.btlBolos.comerciales)) {
-        parametros.btlBolos.comerciales = clonar(base.btlBolos.comerciales);
+        parametros.btlBolos.comerciales = clonar(base.btlBolos.comerciales || []);
       }
       if (!Array.isArray(parametros.btlBolos.marcasCuenta) || !parametros.btlBolos.marcasCuenta.length) {
         parametros.btlBolos.marcasCuenta = clonar(base.btlBolos.marcasCuenta);
@@ -5807,7 +5807,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       /** Meta de BTL Bolos del director en 5.4 (fija). */
       metaDirector: 15e6,
       marcasCuenta: ["bolos", "27209528", "encuentros deportivos"],
-      /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
+      /** Lista opcional; vacía = comerciales con btlBolos: true (equipo/encabezados). */
       comerciales: [],
       /** Vacío = atribuye al asesor de la fila (no hardcodear a un comercial). */
       asignacionCuenta: []
@@ -9897,12 +9897,14 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (producto === "mision" || producto === "cultural") return false;
     if (producto === "btl") {
       if (!esBtlBolos(fila3, parametros)) return false;
-      if (comercial?.btlBolosAnterior === true) return true;
+      if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
+      if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
       const resp = responsableBtlBolos(fila3, parametros);
       return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
     }
     if (esBtlBolos(fila3, parametros)) {
-      if (comercial?.btlBolosAnterior === true) return true;
+      if (comercial?.btlBolosAnterior === true || comercial?.btlBolos === true) return true;
+      if (comercial && comercialConMetaBtlBolos(comercial, parametros)) return true;
       const resp = responsableBtlBolos(fila3, parametros);
       return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
     }
@@ -10269,11 +10271,9 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return mismaPersona(fila3.asesor, comercial);
   }
   function legacyConMetaBtlBolos(comercial, parametros) {
-    const lista = (parametros?.btlBolos?.comerciales || []).map((nombre) => texto(nombre)).filter(Boolean);
-    if (lista.length) {
-      return lista.includes(texto(comercial?.nombre)) || lista.includes(texto(comercial?.nombreFacturacion));
-    }
-    return comercial?.btlBolos === true;
+    if (comercial?.btlBolos === true) return true;
+    const lista = (parametros?.btlBolos?.comerciales || []).filter(Boolean);
+    return lista.some((nombre) => coincideResponsableNombre(nombre, comercial));
   }
   function comercialConMetaBtlBolos(comercial, parametros) {
     const asignaciones = Array.isArray(parametros?.btlBolos?.asignacionCuenta) ? parametros.btlBolos.asignacionCuenta : [];

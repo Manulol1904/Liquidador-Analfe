@@ -79,10 +79,10 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.ok((dir.detalleVentas || []).some((d) => d.producto === "btlBolos"));
   });
 
-  it("Tatiana: Bolos entra a producción del esquema anterior", () => {
+  it("Tatiana y Hernando: cada uno suma sus Bolos en producción del esquema anterior", () => {
     const p = structuredClone(PARAMETROS_INICIALES);
     const tatiana = comercialBog("Tatiana", { btlBolos: true, btlBolosAnterior: true });
-    const hernando = comercialBog("Hernando", { btlBolos: true, btlBolosAnterior: false });
+    const hernando = comercialBog("Hernando", { btlBolos: true, btlBolosAnterior: true });
     const filasT = [
       { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "Educación", cuenta: "41601103", base: 10_000_000, fecha: fecha(10), estado: ESTADO, factura: "E1" },
       { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 4_500_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS" },
@@ -95,8 +95,8 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     const antH = produccionAnterior(filasH, hernando, MES, p);
     assert.equal(antT.produccionBase, 14_500_000);
     assert.ok(antT.lineas.some((f) => f.factura === "BOLOS"));
-    assert.equal(antH.produccionBase, 10_000_000);
-    assert.equal(antH.lineas.some((f) => f.factura === "BOLOS-H"), false);
+    assert.equal(antH.produccionBase, 14_500_000);
+    assert.ok(antH.lineas.some((f) => f.factura === "BOLOS-H"));
   });
 
   it("director: Bolos suman al total de producción esquema anterior", () => {
@@ -114,14 +114,14 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.equal(total.lineas.some((f) => f.factura === "BTL-X"), false);
   });
 
-  it("sin mapa: Hernando recibe sus Bolos/Encuentros del Excel; meta 5M", () => {
+  it("sin mapa: Hernando recibe Encuentros en 5.4 (meta 5M) y en producción anterior", () => {
     const p = paramsSinAsignacion();
     assert.deepEqual(PARAMETROS_INICIALES.btlBolos.asignacionCuenta, []);
 
     const hernando = comercialBog("Hernando Rozo", {
       nombreFacturacion: "Hernando Rozo",
       btlBolos: true,
-      btlBolosAnterior: false,
+      btlBolosAnterior: true,
     });
     const tatiana = comercialBog("Tatiana Acuña", {
       nombreFacturacion: "Tatiana Acuña",
@@ -151,6 +151,34 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     const liqH = liquidarComercial(hernando, filas, MES, p, new Map(), new Map(), [], []);
     assert.equal(liqH.metas.btlBolos, 5_000_000);
     assert.equal(liqH.ventas.btlBolos, 2_500_000);
+
+    const antH = produccionAnterior(filas, hernando, MES, p);
+    assert.equal(antH.produccionBase, 8_000_000 + 2_500_000);
+    assert.ok(antH.lineas.some((f) => f.factura === "ENC-H"));
+  });
+
+  it("Hernando con solo btlBolos: Encuentros suman en anterior y meta 5M", () => {
+    const p = paramsSinAsignacion();
+    const hernando = comercialBog("Hernando Rozo", {
+      nombreFacturacion: "Hernando Rozo",
+      btlBolos: true,
+      btlBolosAnterior: false,
+    });
+    const filas = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 10_000_000, fecha: fecha(10), estado: ESTADO, factura: "E1" },
+      {
+        elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "BTL",
+        subgrupo: "Encuentros Deportivos", cuenta: "41702006 Even",
+        base: 3_000_000, fecha: fecha(12), estado: ESTADO, factura: "ENC",
+      },
+    ];
+    assert.equal(metaBtlBolosDelMes(hernando, MES, p), 5_000_000);
+    const ant = produccionAnterior(filas, hernando, MES, p);
+    assert.equal(ant.produccionBase, 13_000_000);
+    assert.ok(ant.lineas.some((f) => f.factura === "ENC"));
+    const liq = liquidarComercial(hernando, filas, MES, p, new Map(), new Map(), [], []);
+    assert.equal(liq.metas.btlBolos, 5_000_000);
+    assert.equal(liq.ventas.btlBolos, 3_000_000);
   });
 
   it("noviembre: Hernando Encuentros Deportivos cuentan con meta 5M (mes vacío)", () => {
