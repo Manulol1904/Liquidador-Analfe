@@ -1,5 +1,5 @@
 /**
- * BTL Bolos: venta Excel, meta fija, mapa cuenta→responsable (27209528 → Tatiana).
+ * BTL Bolos: venta Excel por asesor, meta fija 5M, Encuentros Deportivos = Bolos.
  * node --test pruebas/btl_bolos_54.test.mjs
  */
 import { describe, it } from "node:test";
@@ -114,54 +114,73 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.equal(total.lineas.some((f) => f.factura === "BTL-X"), false);
   });
 
-  it("mapa cuenta→responsable: Hernando sin bolos; Tatiana los recibe; total igual", () => {
-    const p = structuredClone(PARAMETROS_INICIALES);
-    p.btlBolos.asignacionCuenta = [{ marcas: ["27209528"], responsable: "Tatiana" }];
+  it("sin mapa: Hernando recibe sus Bolos/Encuentros del Excel; meta 5M", () => {
+    const p = paramsSinAsignacion();
+    assert.deepEqual(PARAMETROS_INICIALES.btlBolos.asignacionCuenta, []);
 
-    // Nombre completo como en equipo; el mapa usa solo «Tatiana».
+    const hernando = comercialBog("Hernando Rozo", {
+      nombreFacturacion: "Hernando Rozo",
+      btlBolos: true,
+      btlBolosAnterior: false,
+    });
     const tatiana = comercialBog("Tatiana Acuña", {
       nombreFacturacion: "Tatiana Acuña",
-      nombreCorto: "Tatiana",
       btlBolos: true,
       btlBolosAnterior: true,
     });
-    const hernando = comercialBog("Hernando", { btlBolos: true, btlBolosAnterior: false });
 
     const filas = [
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "Educación", cuenta: "41601103", base: 8_000_000, fecha: fecha(10), estado: ESTADO, factura: "E-H" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 2_500_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS-H" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "Educación", cuenta: "41601103", base: 8_000_000, fecha: fecha(10), estado: ESTADO, factura: "E-H" },
+      {
+        elegida: true, hoja: "Facturacion ", asesor: "Hernando Rozo", grupo: "BTL",
+        subgrupo: "Encuentros Deportivos", cuenta: "41702006 Even",
+        base: 2_500_000, fecha: fecha(12), estado: ESTADO, factura: "ENC-H",
+      },
       { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "Educación", cuenta: "41601103", base: 9_000_000, fecha: fecha(11), estado: ESTADO, factura: "E-T" },
     ];
 
-    const sinMapa = paramsSinAsignacion();
-    const totalSinMapa = produccionTotalMes(filas, MES, sinMapa);
-    const totalConMapa = produccionTotalMes(filas, MES, p);
-    assert.equal(totalConMapa.base, totalSinMapa.base);
-    assert.equal(totalConMapa.base, 8_000_000 + 2_500_000 + 9_000_000);
-
-    assert.equal(metaBtlBolosDelMes(hernando, MES, p), 0);
+    assert.equal(metaBtlBolosDelMes(hernando, MES, p), 5_000_000);
     assert.equal(metaBtlBolosDelMes(tatiana, MES, p), 5_000_000);
-    assert.equal(metaBtlBolosDelMes(comercialBog("Tatiana Acuña", { btlBolos: false }), MES, p), 5_000_000);
 
     const prodH = produccionBtlBolos(filas, hernando, MES, p);
     const prodT = produccionBtlBolos(filas, tatiana, MES, p);
-    assert.equal(prodH.produccion, 0);
-    assert.equal(prodH.lineas.length, 0);
-    assert.equal(prodT.produccion, 2_500_000);
-    assert.ok(prodT.lineas.some((f) => f.factura === "BOLOS-H"));
+    assert.equal(prodH.produccion, 2_500_000);
+    assert.ok(prodH.lineas.some((f) => f.factura === "ENC-H"));
+    assert.equal(prodT.produccion, 0);
 
     const liqH = liquidarComercial(hernando, filas, MES, p, new Map(), new Map(), [], []);
-    const liqT = liquidarComercial(tatiana, filas, MES, p, new Map(), new Map(), [], []);
-    assert.equal(liqH.metas.btlBolos, 0);
-    assert.equal(liqH.ventas.btlBolos, 0);
-    assert.equal(liqT.metas.btlBolos, 5_000_000);
-    assert.equal(liqT.ventas.btlBolos, 2_500_000);
+    assert.equal(liqH.metas.btlBolos, 5_000_000);
+    assert.equal(liqH.ventas.btlBolos, 2_500_000);
+  });
 
-    const antT = produccionAnterior(filas, tatiana, MES, p);
-    const antH = produccionAnterior(filas, hernando, MES, p);
-    assert.ok(antT.lineas.some((f) => f.factura === "BOLOS-H"));
-    assert.equal(antH.lineas.some((f) => f.factura === "BOLOS-H"), false);
-    assert.equal(antH.produccionBase, 8_000_000);
+  it("noviembre: Hernando Encuentros Deportivos cuentan con meta 5M (mes vacío)", () => {
+    const p = paramsSinAsignacion();
+    p.btlBolos.mes = "";
+    const mesNov = "2026-11";
+    const fechaNov = (dia) => new Date(Date.UTC(2026, 10, dia, 5, 0, 0));
+    const hernando = comercialBog("Hernando Rozo", {
+      nombreFacturacion: "Hernando Rozo",
+      btlBolos: true,
+      metas: {
+        [MES]: { eduAt: 39_000_000, mision: 49_600_000, congreso: 0 },
+        [mesNov]: { eduAt: 39_000_000, mision: 0, congreso: null },
+        "2026-12": { eduAt: null, mision: 0, congreso: null },
+      },
+    });
+    const filas = [
+      {
+        elegida: true, hoja: "Facturacion Nov.", asesor: "Hernando Rozo", grupo: "BTL",
+        subgrupo: "Encuentros Deportivos", cuenta: "41702006 Even",
+        base: 5_000_000, fecha: fechaNov(6), estado: ESTADO, factura: "ENC-NOV",
+      },
+    ];
+    assert.equal(esBtlBolos(filas[0], p), true);
+    assert.equal(metaBtlBolosDelMes(hernando, mesNov, p), 5_000_000);
+    const prod = produccionBtlBolos(filas, hernando, mesNov, p);
+    assert.equal(prod.produccion, 5_000_000);
+    const liq = liquidarComercial(hernando, filas, mesNov, p, new Map(), new Map(), [], []);
+    assert.equal(liq.ventas.btlBolos, 5_000_000);
+    assert.equal(liq.metas.btlBolos, 5_000_000);
   });
 
   it("detecta Encuentros Deportivos por subgrupo (como en Excel)", () => {

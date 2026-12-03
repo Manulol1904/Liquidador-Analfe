@@ -5658,6 +5658,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       });
     }
     parametros.correccionesPropuestas.misionNuevaSoloCuentan = true;
+    if (!parametros.congreso || typeof parametros.congreso !== "object") {
+      parametros.congreso = clonar(base.congreso);
+    } else if (!Array.isArray(parametros.congreso.meses) || !parametros.congreso.meses.length) {
+      parametros.congreso.meses = clonar(base.congreso.meses);
+    }
     if (!parametros.btlBolos || typeof parametros.btlBolos !== "object") {
       parametros.btlBolos = clonar(base.btlBolos);
     } else {
@@ -5679,10 +5684,9 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
           }
         }
       }
-      if ((base.btlBolos.asignacionCuenta || []).length) {
-        parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta);
-      } else if (!Array.isArray(parametros.btlBolos.asignacionCuenta)) {
-        parametros.btlBolos.asignacionCuenta = [];
+      parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta || []);
+      if (base.btlBolos.mes === "" || base.btlBolos.mes == null) {
+        parametros.btlBolos.mes = "";
       }
       if (!Number.isFinite(Number(parametros.btlBolos.meta)) || Number(parametros.btlBolos.meta) <= 0) {
         parametros.btlBolos.meta = base.btlBolos.meta;
@@ -5797,17 +5801,16 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
      */
     btlBolos: {
       activo: true,
-      mes: "2026-10",
+      /** Vacío = todos los meses; Bolos/Encuentros Deportivos por asesor del Excel. */
+      mes: "",
       meta: 5e6,
       /** Meta de BTL Bolos del director en 5.4 (fija). */
       metaDirector: 15e6,
       marcasCuenta: ["bolos", "27209528", "encuentros deportivos"],
       /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
       comerciales: [],
-      /** Si la cuenta coincide, se atribuye a responsable aunque el asesor Excel sea otro. */
-      asignacionCuenta: [
-        { marcas: ["27209528", "encuentros deportivos"], responsable: "Tatiana" }
-      ]
+      /** Vacío = atribuye al asesor de la fila (no hardcodear a un comercial). */
+      asignacionCuenta: []
     },
     productos: [
       { clave: "educacion", nombre: "Educación", marcas: ["educ"] },
@@ -5962,6 +5965,10 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     cultural: {
       valorCarton: 4e4,
       mes: 12
+    },
+    /** Congreso Nacional solo en estos meses (1–12). Fuera: no meta, no venta 5.4, no columna. */
+    congreso: {
+      meses: [5, 6, 7]
     },
     satisfaccionEsperada: 80,
     serfiscal: {
@@ -6306,6 +6313,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       <td><input type="checkbox" data-ruta="comerciales.${indice}.tieneEsquemaAnterior" ${personaActual.tieneEsquemaAnterior ? "checked" : ""} aria-label="Esquema anterior"></td>
     </tr>`;
   }
+  function congresoAplicaMesVista(mes) {
+    const numero2 = Number(String(mes).split("-")[1]);
+    const meses = Array.isArray(parametrosActuales?.congreso?.meses) && parametrosActuales.congreso.meses.length ? parametrosActuales.congreso.meses.map(Number) : [5, 6, 7];
+    return meses.includes(numero2);
+  }
   function filaMetas(personaActual, indice) {
     const mes = mesMetas;
     const bloqueado = Boolean(personaActual.activoDesde && mes < personaActual.activoDesde);
@@ -6320,7 +6332,8 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     };
     const esCultural = Number(String(mes).split("-")[1]) === Number(parametrosActuales.cultural.mes);
     const cultural = !esCultural ? "—" : personaActual.cartones === null ? "Pendiente" : Math.round(personaActual.cartones * parametrosActuales.cultural.valorCarton).toLocaleString("es-CO");
-    return `<tr><th>${escaparHtml(personaActual.nombre)}</th>${celda("eduAt")}${celda("mision")}${celda("congreso")}<td data-cultural="${indice}">${escaparHtml(cultural)}</td></tr>`;
+    const congresoCelda = congresoAplicaMesVista(mes) ? celda("congreso") : `<td class="num" title="Congreso solo mayo–julio">—</td>`;
+    return `<tr><th>${escaparHtml(personaActual.nombre)}</th>${celda("eduAt")}${celda("mision")}${congresoCelda}<td data-cultural="${indice}">${escaparHtml(cultural)}</td></tr>`;
   }
   function metaBaseSocialPlaceholder(personaActual, mes) {
     const origen = parametrosActuales.baseSocial?.mesOrigen || "2026-10";
@@ -6352,7 +6365,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     { id: "director", titulo: "Director", ayuda: "Datos del director y método para armar el score del equipo." },
     { id: "comerciales", titulo: "Comerciales", ayuda: "Datos por comercial. El documento y el cargo van en la segunda línea de cada nombre." },
     { id: "escenarios", titulo: "Escenarios", ayuda: "Solo para la pestaña «Comparación de escenarios». No cambia la liquidación oficial, las fichas ni los Excel. Se edita después de desbloquear con la clave; el desbloqueo dura hasta recargar la página." },
-    { id: "metas", titulo: "Metas por mes", ayuda: "Congreso vacío en noviembre/diciembre = no aplica. La meta del esquema anterior es la misma Edu/AT del mes. Cultural = cartones × valor del cartón." }
+    { id: "metas", titulo: "Metas por mes", ayuda: "Congreso solo mayo–julio. Cultural = cartones × valor del cartón. Meta anterior del mes = Edu/AT si la celda está vacía." }
   ];
   var grupoParametros = "reglas";
   function tarjetaParam(titulo, rutas, cuerpo, intro = "") {
@@ -6553,7 +6566,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
           </table>
         </div>`),
       metas: tarjetaParam("Metas por mes", ["baseSocial.incrementoPorMes", "baseSocial.mesOrigen"], `
-        <p>La actividad cultural del mes ${escaparHtml(p.cultural.mes)} es cartones × valor del cartón. Congreso vacío en noviembre/diciembre = no aplica. La meta anterior del mes = Edu/AT (si la celda de Política anterior está vacía).</p>
+        <p>La actividad cultural del mes ${escaparHtml(p.cultural.mes)} es cartones × valor del cartón. Congreso solo mayo–julio (fuera de esos meses = —). La meta anterior del mes = Edu/AT (si la celda de Política anterior está vacía).</p>
         <div class="segmentos" role="tablist" aria-label="Mes de las metas">
           ${meses.map((mes) => `<button type="button" data-mes-vista="${mes}" class="${mes === mesMetas ? "activa" : ""}">${mesLegible(mes)}</button>`).join("")}
         </div>
@@ -7781,6 +7794,207 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return { textos, casos };
   }
 
+  // js/base_social_carga.js
+  var MESES_NOMBRE = [
+    ["enero", 1],
+    ["ene", 1],
+    ["febrero", 2],
+    ["feb", 2],
+    ["marzo", 3],
+    ["mar", 3],
+    ["abril", 4],
+    ["abr", 4],
+    ["mayo", 5],
+    ["may", 5],
+    ["junio", 6],
+    ["jun", 6],
+    ["julio", 7],
+    ["jul", 7],
+    ["agosto", 8],
+    ["ago", 8],
+    ["septiembre", 9],
+    ["setiembre", 9],
+    ["sep", 9],
+    ["octubre", 10],
+    ["oct", 10],
+    ["noviembre", 11],
+    ["nov", 11],
+    ["diciembre", 12],
+    ["dic", 12]
+  ];
+  function normalizar2(valor) {
+    return String(valor ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  }
+  function clavePersona(valor) {
+    return normalizar2(valor);
+  }
+  function numeroMesDesdeTexto(texto2) {
+    const t = normalizar2(texto2).replace(/\./g, " ");
+    for (const [nombre, numero2] of MESES_NOMBRE) {
+      if (new RegExp(`(?:^|\\s)${nombre}(?:\\s|$)`).test(t)) return numero2;
+    }
+    const digito = t.match(/(?:^|\s)(1[0-2]|0?[1-9])(?:\s|$)/);
+    return digito ? Number(digito[1]) : null;
+  }
+  function mesIso(anio, numeroMes) {
+    if (!Number.isFinite(anio) || !Number.isFinite(numeroMes) || numeroMes < 1 || numeroMes > 12) return null;
+    return `${anio}-${String(numeroMes).padStart(2, "0")}`;
+  }
+  function numeroCelda2(valor) {
+    if (valor === null || valor === void 0 || valor === "") return null;
+    if (typeof valor === "number" && Number.isFinite(valor)) return valor;
+    const t = String(valor).trim().replace(/\s/g, "").replace(",", ".");
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+  }
+  function interpretarEncabezadosBaseSocial(fila3, anio) {
+    const celdas = (fila3 || []).map((c, indice) => ({ indice, texto: String(c ?? "").trim(), norma: normalizar2(c) }));
+    const mapa = { asesor: -1, baseInicio: -1, retiros: -1, ingresos: -1, cierre: -1 };
+    let mesMovimiento = null;
+    let mesBase = null;
+    for (const celda of celdas) {
+      if (!celda.norma) continue;
+      if (mapa.asesor < 0 && (celda.norma === "asesor" || celda.norma.startsWith("asesor"))) {
+        mapa.asesor = celda.indice;
+        continue;
+      }
+      const mesCol = numeroMesDesdeTexto(celda.texto);
+      if (celda.norma.includes("retiro")) {
+        mapa.retiros = celda.indice;
+        if (mesCol) mesMovimiento = mesCol;
+        continue;
+      }
+      if (celda.norma.includes("ingreso")) {
+        mapa.ingresos = celda.indice;
+        if (mesCol) mesMovimiento = mesCol;
+        continue;
+      }
+      if (celda.norma.startsWith("base")) {
+        if (mesCol && mesMovimiento && mesCol === mesMovimiento) {
+          mapa.cierre = celda.indice;
+        } else if (mapa.baseInicio < 0) {
+          mapa.baseInicio = celda.indice;
+          if (mesCol) mesBase = mesCol;
+        } else {
+          mapa.cierre = celda.indice;
+          if (mesCol && !mesMovimiento) mesMovimiento = mesCol;
+        }
+      }
+    }
+    if (mesMovimiento == null && mesBase != null) {
+      mesMovimiento = mesBase === 12 ? 1 : mesBase + 1;
+    }
+    if (mesBase == null && mesMovimiento != null) {
+      mesBase = mesMovimiento === 1 ? 12 : mesMovimiento - 1;
+    }
+    const anioMov = Number(anio);
+    const anioBase = mesBase === 12 && mesMovimiento === 1 ? anioMov - 1 : anioMov;
+    return {
+      mapa,
+      mesMovimiento: mesIso(anioMov, mesMovimiento),
+      mesBase: mesIso(anioBase, mesBase),
+      ok: mapa.asesor >= 0 && mapa.baseInicio >= 0 && (mapa.retiros >= 0 || mapa.ingresos >= 0) && Boolean(mesIso(anioMov, mesMovimiento))
+    };
+  }
+  function esFilaTotal(asesor) {
+    const t = normalizar2(asesor);
+    return !t || t === "total" || t.startsWith("total ");
+  }
+  function leerBaseSocialDesdeMatriz(matriz, anio) {
+    const filas = Array.isArray(matriz) ? matriz : [];
+    let encabezado = null;
+    let meta = null;
+    for (let i = 0; i < Math.min(filas.length, 8); i += 1) {
+      const prueba = interpretarEncabezadosBaseSocial(filas[i], anio);
+      if (prueba.ok) {
+        encabezado = i;
+        meta = prueba;
+        break;
+      }
+    }
+    if (!meta) {
+      return { ok: false, error: "No se encontraron columnas ASESOR / Base / Retiros / Ingresos.", filas: [], total: null, mesMovimiento: null, mesBase: null };
+    }
+    const { mapa, mesMovimiento, mesBase } = meta;
+    const out = [];
+    let total = null;
+    for (let i = encabezado + 1; i < filas.length; i += 1) {
+      const fila3 = filas[i] || [];
+      const asesor = String(fila3[mapa.asesor] ?? "").trim();
+      if (!asesor) {
+        if (out.length) break;
+        continue;
+      }
+      const baseInicio = numeroCelda2(fila3[mapa.baseInicio]);
+      const retiros = mapa.retiros >= 0 ? numeroCelda2(fila3[mapa.retiros]) ?? 0 : 0;
+      const ingresos = mapa.ingresos >= 0 ? numeroCelda2(fila3[mapa.ingresos]) ?? 0 : 0;
+      const cierre = mapa.cierre >= 0 ? numeroCelda2(fila3[mapa.cierre]) : null;
+      if (esFilaTotal(asesor)) {
+        total = { asesor, baseInicio, retiros, ingresos, cierre };
+        break;
+      }
+      if (baseInicio === null && cierre === null) continue;
+      out.push({ asesor, baseInicio, retiros, ingresos, cierre });
+    }
+    return { ok: true, filas: out, total, mesMovimiento, mesBase, error: null };
+  }
+  function leerBaseSocialDesdeLibro(libro, anio) {
+    const nombres = Object.keys(libro || {});
+    if (!nombres.length) return { ok: false, error: "El archivo no tiene hojas.", filas: [], total: null, mesMovimiento: null, mesBase: null, hoja: null };
+    const preferidas = nombres.filter((n) => {
+      const t = normalizar2(n);
+      return t.includes("base") || t.includes("asesor") || t.includes("asocia") || t.includes("retiro");
+    });
+    const orden = [...preferidas, ...nombres.filter((n) => !preferidas.includes(n))];
+    for (const hoja of orden) {
+      const leido = leerBaseSocialDesdeMatriz(libro[hoja], anio);
+      if (leido.ok && leido.filas.length) return { ...leido, hoja };
+    }
+    return { ok: false, error: `No se encontró la tabla de base social. Hojas: ${nombres.join(", ")}.`, filas: [], total: null, mesMovimiento: null, mesBase: null, hoja: null };
+  }
+  function comercialCoincide(comercial, asesor) {
+    const clave6 = clavePersona(asesor);
+    if (!clave6 || !comercial) return false;
+    const candidatos = [comercial.nombre, comercial.nombreFacturacion, comercial.nombreCorto].map(clavePersona).filter(Boolean);
+    if (candidatos.some((c) => c === clave6)) return true;
+    const token = (s) => String(s || "").split(/\s+/)[0] || "";
+    return candidatos.some((c) => token(c) === token(clave6) || c.startsWith(`${clave6} `) || clave6.startsWith(`${c} `));
+  }
+  function aplicarBaseSocialAsesores(parametros, leido) {
+    if (!leido?.ok || !leido.mesMovimiento) {
+      return { aplicados: 0, sinMatch: [], mesMovimiento: null, mesBase: null };
+    }
+    const mes = leido.mesMovimiento;
+    const sinMatch = [];
+    let aplicados = 0;
+    for (const fila3 of leido.filas) {
+      const comercial = (parametros.comerciales || []).find((c) => comercialCoincide(c, fila3.asesor));
+      if (!comercial) {
+        sinMatch.push(fila3.asesor);
+        continue;
+      }
+      if (!comercial.baseSocialMes || typeof comercial.baseSocialMes !== "object") comercial.baseSocialMes = {};
+      const prev = comercial.baseSocialMes[mes] && typeof comercial.baseSocialMes[mes] === "object" ? comercial.baseSocialMes[mes] : {};
+      comercial.baseSocialMes[mes] = {
+        ...prev,
+        baseInicio: fila3.baseInicio,
+        ingresos: fila3.ingresos,
+        retiros: fila3.retiros
+      };
+      aplicados += 1;
+    }
+    if (leido.total && leido.total.cierre !== null && leido.total.cierre !== void 0) {
+      if (!parametros.director) parametros.director = {};
+      if (!parametros.director.porMes || typeof parametros.director.porMes !== "object") parametros.director.porMes = {};
+      const dirPrev = parametros.director.porMes[mes] || {};
+      parametros.director.porMes[mes] = {
+        ...dirPrev,
+        cierreBaseSocial: leido.total.cierre
+      };
+    }
+    return { aplicados, sinMatch, mesMovimiento: mes, mesBase: leido.mesBase };
+  }
+
   // js/carga.js
   var ultimoAnalisisCarga = { produccion: { textos: [], casos: [] }, eventos: { textos: [], casos: [] } };
   function obtenerAvisosCarga() {
@@ -7942,7 +8156,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   }
   function esMarcaSi(valor) {
     if (valor === true || valor === 1) return true;
-    const marca = normalizar2(valor);
+    const marca = normalizar3(valor);
     return marca === "si" || marca === "s" || marca === "1" || marca === "x" || marca === "true" || marca === "verdadero";
   }
   function leerBtlEventos(matriz) {
@@ -7975,7 +8189,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     }));
   }
   function nombreHojaBtl(libro) {
-    const compacto = (nombre) => normalizar2(nombre).replace(/\s+/g, "");
+    const compacto = (nombre) => normalizar3(nombre).replace(/\s+/g, "");
     return Object.keys(libro).find((nombre) => compacto(nombre) === "btl_eventos" || compacto(nombre) === "btleventos");
   }
   function mapaDesdeFacturas(filas) {
@@ -8016,8 +8230,8 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return { unidas, total: facturas.size };
   }
   function leerControlHoja4(libro) {
-    const esperado = normalizar2(obtenerParametros().carga?.hojaResumenAnterior || "").replace(/\s+/g, "");
-    const nombre = Object.keys(libro || {}).find((hoja) => normalizar2(hoja).replace(/\s+/g, "") === esperado);
+    const esperado = normalizar3(obtenerParametros().carga?.hojaResumenAnterior || "").replace(/\s+/g, "");
+    const nombre = Object.keys(libro || {}).find((hoja) => normalizar3(hoja).replace(/\s+/g, "") === esperado);
     if (!nombre) return null;
     const matriz = libro[nombre] || [];
     let columnaBase = 1;
@@ -8026,7 +8240,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     for (let i = 0; i < Math.min(matriz.length, 15); i += 1) {
       const fila3 = matriz[i] || [];
       const indice = fila3.findIndex((celda) => {
-        const texto2 = normalizar2(celda);
+        const texto2 = normalizar3(celda);
         return texto2 === "base" || texto2.includes("suma") && texto2.includes("base");
       });
       if (indice >= 0) {
@@ -8043,7 +8257,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       const asesor = String(fila3[columnaAsesor] ?? "").trim();
       const base = Number(fila3[columnaBase]);
       if (!asesor || !Number.isFinite(base)) continue;
-      const clave6 = normalizar2(asesor);
+      const clave6 = normalizar3(asesor);
       if (clave6.startsWith("total") || clave6.includes("etiqueta")) {
         if (clave6.startsWith("total")) total = base;
         continue;
@@ -8061,10 +8275,10 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     }, 0);
   }
   function aplicarEsquemaAnterior(libro) {
-    const nombre = Object.keys(libro || {}).find((hoja) => normalizar2(hoja).replace(/\s+/g, "") === "esquemaanterior");
+    const nombre = Object.keys(libro || {}).find((hoja) => normalizar3(hoja).replace(/\s+/g, "") === "esquemaanterior");
     if (!nombre) return;
     const matriz = libro[nombre] || [];
-    const encabezados = (matriz[0] || []).map((celda) => normalizar2(celda));
+    const encabezados = (matriz[0] || []).map((celda) => normalizar3(celda));
     const columnaMeta = encabezados.findIndex((texto2) => texto2.includes("meta_anterior") || texto2.includes("meta anterior"));
     if (columnaMeta < 0) return;
     const columnaNombre = encabezados.findIndex((texto2) => texto2.includes("comercial") || texto2 === "asesor" || texto2 === "nombre");
@@ -8076,19 +8290,19 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       const crudo = fila3[columnaMeta];
       const meta = typeof crudo === "number" ? crudo : Number(String(crudo ?? "").replace(/\s/g, "").replace(/\./g, "").replace(",", "."));
       const nombreFila = fila3[columnaNombre < 0 ? 0 : columnaNombre];
-      const comercial = comerciales.find((item) => normalizar2(item.nombre) === normalizar2(nombreFila) || normalizar2(item.nombreFacturacion) === normalizar2(nombreFila));
+      const comercial = comerciales.find((item) => normalizar3(item.nombre) === normalizar3(nombreFila) || normalizar3(item.nombreFacturacion) === normalizar3(nombreFila));
       if (!comercial || !Number.isFinite(meta)) return;
       fijarMetaAnterior(comercial.nombre, mes, meta);
       aplicadas += 1;
     });
     if (aplicadas) document.dispatchEvent(new Event("metas-anteriores-cargadas"));
   }
-  function normalizar2(texto2) {
+  function normalizar3(texto2) {
     return String(texto2 ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
   function indiceSugerido(encabezados, aliases, usados = /* @__PURE__ */ new Set(), soloExacto = false) {
-    const normales = encabezados.map((encabezado) => normalizar2(encabezado));
-    const buscados = aliases.map((alias) => normalizar2(alias)).filter(Boolean);
+    const normales = encabezados.map((encabezado) => normalizar3(encabezado));
+    const buscados = aliases.map((alias) => normalizar3(alias)).filter(Boolean);
     const libre = (indice) => !usados.has(indice) && normales[indice] !== "";
     function elegir(indices, alias) {
       if (indices.length === 1) return { indice: indices[0], aviso: "" };
@@ -8117,8 +8331,8 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return { indice: "", aviso: "" };
   }
   function indicePrimero(encabezados, aliases, usados, soloExacto = false) {
-    const normales = encabezados.map((encabezado) => normalizar2(encabezado));
-    const buscados = aliases.map((alias) => normalizar2(alias)).filter(Boolean);
+    const normales = encabezados.map((encabezado) => normalizar3(encabezado));
+    const buscados = aliases.map((alias) => normalizar3(alias)).filter(Boolean);
     for (const buscado of buscados) {
       const exacto = normales.findIndex((encabezado, indice) => encabezado === buscado && !usados.has(indice) && encabezado !== "");
       if (exacto >= 0) return { indice: exacto, aviso: "" };
@@ -8171,13 +8385,13 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   }
   function advertenciasFacturacion(filas, mes, nombres, hayColumnaFecha) {
     const avisos = [];
-    const conocidos = new Set(nombres.map((nombre) => normalizar2(nombre)));
+    const conocidos = new Set(nombres.map((nombre) => normalizar3(nombre)));
     if (!hayColumnaFecha) {
       avisos.push("No marcaste la columna de fecha: no puedo avisar si hay facturas fuera del mes.");
     }
     filas.forEach((fila3, indice) => {
       const numero2 = indice + 2;
-      if (!vacio2(fila3.asesor) && !conocidos.has(normalizar2(fila3.asesor))) {
+      if (!vacio2(fila3.asesor) && !conocidos.has(normalizar3(fila3.asesor))) {
         avisos.push(`Fila ${numero2}: el asesor "${fila3.asesor}" no está en los parámetros.`);
       }
       if (vacio2(fila3.base) || Number.isNaN(Number(fila3.base))) {
@@ -8197,12 +8411,12 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return avisos;
   }
   function advertenciasEventos(filas, nombres, mes) {
-    const conocidos = new Set(nombres.map((nombre) => normalizar2(nombre)));
+    const conocidos = new Set(nombres.map((nombre) => normalizar3(nombre)));
     const avisos = [];
     filas.forEach((fila3, indice) => {
       if (mes && !vacio2(fila3.mes) && !mesDelInforme(fila3.mes, mes)) return;
       const numero2 = indice + 2;
-      if (!vacio2(fila3.comercial) && !conocidos.has(normalizar2(fila3.comercial))) {
+      if (!vacio2(fila3.comercial) && !conocidos.has(normalizar3(fila3.comercial))) {
         avisos.push(`Fila ${numero2}: el comercial "${fila3.comercial}" no está en los parámetros.`);
       }
       if (vacio2(fila3.ingreso) || Number.isNaN(Number(fila3.ingreso))) {
@@ -8216,11 +8430,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   }
   function hojasComplementarias(libro, hojaElegida) {
     const marcas = obtenerParametros().hojas || {};
-    const mision = normalizar2(marcas.mision || "mision");
-    const btl = normalizar2(marcas.btl || "btl");
-    const facturacion = normalizar2(marcas.facturacion || "facturacion");
+    const mision = normalizar3(marcas.mision || "mision");
+    const btl = normalizar3(marcas.btl || "btl");
+    const facturacion = normalizar3(marcas.facturacion || "facturacion");
     return Object.keys(libro).filter((nombre) => {
-      const normal = normalizar2(nombre);
+      const normal = normalizar3(nombre);
       return nombre !== hojaElegida && (normal.includes(mision) || normal.includes(btl) || normal.startsWith(facturacion));
     });
   }
@@ -8231,14 +8445,14 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   }
   function hojaPareceDetalleFacturacion(matriz) {
     if (!matriz || !matriz.length) return false;
-    const encabezados = (matriz[0] || []).map((celda) => normalizar2(celda));
+    const encabezados = (matriz[0] || []).map((celda) => normalizar3(celda));
     const tiene = (...aliases) => aliases.some((alias) => encabezados.some((h) => h === alias || h.includes(alias)));
     return tiene("asesor") && tiene("base") && (tiene("grupo") || tiene("servicio") || tiene("cuenta"));
   }
   function hojaDetalleIgnorada(nombre) {
-    const n = normalizar2(nombre).replace(/\s+/g, "");
+    const n = normalizar3(nombre).replace(/\s+/g, "");
     const lista = obtenerParametros().carga?.hojasIgnoradas;
-    const ignoradas = Array.isArray(lista) && lista.length ? lista.map((item) => normalizar2(item).replace(/\s+/g, "")) : ["anulad", "auxiliar", "balance", "hoja2", "hoja3", "hoja4"];
+    const ignoradas = Array.isArray(lista) && lista.length ? lista.map((item) => normalizar3(item).replace(/\s+/g, "")) : ["anulad", "auxiliar", "balance", "hoja2", "hoja3", "hoja4"];
     return ignoradas.some((parte) => n.includes(parte) || n === parte);
   }
   function libroEsFacturacionDetalle(libro) {
@@ -8246,14 +8460,14 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (!nombres.length) return false;
     const utiles = nombres.filter((nombre) => !hojaDetalleIgnorada(nombre) && hojaPareceDetalleFacturacion(libro[nombre]));
     if (!utiles.length) return false;
-    const tieneFact = utiles.some((nombre) => normalizar2(nombre).includes("facturacion"));
-    const tieneMisi = utiles.some((nombre) => normalizar2(nombre).includes("mision"));
+    const tieneFact = utiles.some((nombre) => normalizar3(nombre).includes("facturacion"));
+    const tieneMisi = utiles.some((nombre) => normalizar3(nombre).includes("mision"));
     return tieneFact || tieneMisi;
   }
   function armarFacturacionDesdeLibro(libro) {
     const candidatos = Object.keys(libro || {}).filter((nombre) => !hojaDetalleIgnorada(nombre) && hojaPareceDetalleFacturacion(libro[nombre]));
     if (!candidatos.length) return { filas: [], hojas: [], principal: "" };
-    const principal = candidatos.find((nombre) => normalizar2(nombre).includes("facturacion")) || candidatos.find((nombre) => !normalizar2(nombre).includes("mision") && !normalizar2(nombre).includes("btl")) || candidatos[0];
+    const principal = candidatos.find((nombre) => normalizar3(nombre).includes("facturacion")) || candidatos.find((nombre) => !normalizar3(nombre).includes("mision") && !normalizar3(nombre).includes("btl")) || candidatos[0];
     const mapa = mapaAutomatico(libro[principal], CAMPOS_FACTURACION);
     let filas = filasDesdeHoja(libro[principal], CAMPOS_FACTURACION, mapa, principal, true);
     const extras = hojasComplementarias(libro, principal).filter((nombre) => !hojaDetalleIgnorada(nombre));
@@ -8340,7 +8554,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     }).join("");
   }
   function grupoHojaVista(fila3) {
-    const nombre = normalizar2(fila3.hoja || "");
+    const nombre = normalizar3(fila3.hoja || "");
     if (nombre.includes("btl")) return "btl";
     if (nombre.includes("mision")) return "mision";
     return "facturacion";
@@ -8350,7 +8564,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return `${String(valor.getDate()).padStart(2, "0")}/${String(valor.getMonth() + 1).padStart(2, "0")}`;
   }
   function chipEstadoVista(estado) {
-    const texto2 = normalizar2(estado);
+    const texto2 = normalizar3(estado);
     if (!texto2) return `<span class="badge badge--neutro">Sin estado</span>`;
     if (texto2.includes("no") && texto2.includes("canc")) return `<span class="badge badge--aviso">No cancelada</span>`;
     if (texto2.includes("canc")) return `<span class="badge badge--exito">Cancelada</span>`;
@@ -8383,7 +8597,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     utiles.forEach((fila3) => {
       if (!delMes(fila3)) return;
       const nombre = String(fila3[campoPersona]).trim();
-      const clave6 = normalizar2(nombre);
+      const clave6 = normalizar3(nombre);
       const actual = resumen.get(clave6) || { nombre, facturas: 0, base: 0 };
       actual.facturas += 1;
       actual.base += Number(esFactura ? fila3.base : fila3.ingreso) || 0;
@@ -8396,18 +8610,18 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const nota = `Hojas: ${hojas.join(" + ") || "—"} · ${plural(utiles.length, "línea útil", "líneas útiles")}${esFactura ? ` · ${plural(excluidas.length, "fila de totales excluida", "filas de totales excluidas")} (sin asesor)` : ""}`;
     const listaExcluidas = excluidas.slice(0, 40).map((fila3) => `<li>${escaparHtml(fila3.hoja || "")} · fila ${escaparHtml(fila3.numeroFila)} · ${monedaCelda(fila3.base)}</li>`).join("");
     const colaExcluidas = excluidas.length > 40 ? `<li>y ${excluidas.length - 40} filas más</li>` : "";
-    const opciones = [`<option value="">Todos</option>`, ...personas.map((fila3) => `<option value="${escaparHtml(fila3.nombre)}"${normalizar2(fila3.nombre) === normalizar2(ui.persona) ? " selected" : ""}>${escaparHtml(fila3.nombre)}</option>`)].join("");
+    const opciones = [`<option value="">Todos</option>`, ...personas.map((fila3) => `<option value="${escaparHtml(fila3.nombre)}"${normalizar3(fila3.nombre) === normalizar3(ui.persona) ? " selected" : ""}>${escaparHtml(fila3.nombre)}</option>`)].join("");
     const grupos = esFactura ? ["facturacion", "mision", "btl"].filter((grupo) => utiles.some((fila3) => grupoHojaVista(fila3) === grupo)) : [];
     const etiquetasHoja = { facturacion: "Facturacion", mision: "Misión", btl: "BTL" };
     const segmentos = grupos.length ? `<div class="segmentos" role="tablist" aria-label="Hoja">${grupos.map((grupo) => `<button type="button" role="tab" data-vista-tipo="${tipo}" data-vista-hoja="${grupo}" class="${ui.hoja === grupo ? "activa" : ""}" aria-selected="${ui.hoja === grupo}">${etiquetasHoja[grupo]}</button>`).join("")}</div>` : "";
     const filtradas = utiles.filter((fila3) => {
       if (esFactura && ui.hoja && grupoHojaVista(fila3) !== ui.hoja) return false;
-      if (ui.persona && normalizar2(fila3[campoPersona]) !== normalizar2(ui.persona)) return false;
+      if (ui.persona && normalizar3(fila3[campoPersona]) !== normalizar3(ui.persona)) return false;
       if (ui.busca) {
-        const busca = normalizar2(ui.busca);
-        const factura = normalizar2(fila3.factura);
-        const cliente = normalizar2(fila3.cliente);
-        const evento = normalizar2(fila3.evento);
+        const busca = normalizar3(ui.busca);
+        const factura = normalizar3(fila3.factura);
+        const cliente = normalizar3(fila3.cliente);
+        const evento = normalizar3(fila3.evento);
         if (!factura.includes(busca) && !cliente.includes(busca) && !evento.includes(busca)) return false;
       }
       return true;
@@ -8547,8 +8761,8 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   }
   function iniciarCarga(contenedor) {
     const estado = { facturacion: null, eventos: null };
-    const nombresArchivo = { facturacion: "", eventos: "", btl: "" };
-    const resumenArchivos = { facturacion: null, eventos: null, btl: null };
+    const nombresArchivo = { facturacion: "", eventos: "", btl: "", baseSocial: "" };
+    const resumenArchivos = { facturacion: null, eventos: null, btl: null, baseSocial: null };
     const avisosPorTipo = { facturacion: [], eventos: [] };
     const vistas = { facturacion: null, eventos: null };
     const vistaUi = {
@@ -8572,6 +8786,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         ${zonaArchivo("eventos", "Márgenes de eventos", true, "Informe PRODUCTOS (márgenes Edu/AT). Si subes aquí el Excel nacional de facturación, se carga como Facturación + Misión.")}
         <div class="zona-error" data-error="eventos"></div>
         <p class="nota-union" id="nota-union" hidden></p>
+      </article>
+      <article class="tarjeta tarjeta-archivo">
+        ${zonaArchivo("baseSocial", "Base social · Asociaciones y retiros", false, "Excel «Asociaciones & Retiros por Asesor»: Base del mes anterior + ingresos/retiros del mes (p. ej. Base Oct. + movimientos de noviembre).")}
+        <div class="zona-error" data-error="baseSocial"></div>
+        <p class="nota-union" id="nota-base-social"></p>
       </article>
       <article class="tarjeta tarjeta-archivo">
         <h3>Encabezados de los comerciales (opcional)</h3>
@@ -8637,6 +8856,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       const facturas = resumenArchivos.facturacion;
       const produccion = resumenArchivos.eventos;
       const btl = resumenArchivos.btl;
+      const baseSocial = resumenArchivos.baseSocial;
       const union = produccion && facturacionCargada.length && facturaAEventoCargada.size ? resumenUnion(facturacionCargada, facturaAEventoCargada, document.querySelector("#mes-carga").value) : null;
       const cargado = (nombre) => `<span class="badge badge--exito" title="${escaparHtml(nombre || "")}">Cargado ✓</span>`;
       const falta = `<span class="badge badge--peligro">Falta</span>`;
@@ -8651,6 +8871,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         estado: !produccion ? falta : produccion.nacional ? aviso : union && union.unidas !== union.total ? aviso : cargado(nombresArchivo.eventos),
         detalle: produccion ? nombresArchivo.eventos || produccion.archivo || "" : "",
         dato: produccion ? union ? `${union.unidas}/${union.total} unidas` : produccion.nacional || produccion.detalle && !produccion.eventosMes ? plural(produccion.detalle || 0, "línea", "líneas") : plural(produccion.eventosMes, "evento", "eventos") : ""
+      });
+      pintarTarjeta("baseSocial", {
+        estado: baseSocial ? baseSocial.sinMatch ? aviso : cargado(nombresArchivo.baseSocial) : opcional,
+        detalle: baseSocial ? nombresArchivo.baseSocial || "" : "",
+        dato: baseSocial ? plural(baseSocial.aplicados, "asesor", "asesores") : ""
       });
       pintarTarjeta("btl", {
         estado: btl ? cargado(nombresArchivo.btl) : opcional,
@@ -8731,7 +8956,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         avisosSugerencia.forEach((aviso) => {
           if (mapa[aviso.clave] === "") avisos.unshift(aviso.texto);
         });
-        const lineasMision = filas.filter((fila3) => !vacio2(fila3.asesor) && (normalizar2(fila3.grupo).includes("misi") || String(fila3.cuenta || "").trim().startsWith("41703001")));
+        const lineasMision = filas.filter((fila3) => !vacio2(fila3.asesor) && (normalizar3(fila3.grupo).includes("misi") || String(fila3.cuenta || "").trim().startsWith("41703001")));
         if (lineasMision.length) {
           avisos.push(`Misión Internacional: ${lineasMision.length} líneas en el libro (se usan para la política nueva con la suma de BASE).`);
         }
@@ -8781,7 +9006,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
           vistas.facturacion = { filas: armadoFact.filas, mes, hojas: armadoFact.hojas };
           pintarVistaTipo("facturacion");
           const sinAsesor = armadoFact.filas.filter((fila3) => vacio2(fila3.asesor)).length;
-          const lineasMision = armadoFact.filas.filter((fila3) => !vacio2(fila3.asesor) && (normalizar2(fila3.grupo).includes("misi") || String(fila3.cuenta || "").trim().startsWith("41703001")));
+          const lineasMision = armadoFact.filas.filter((fila3) => !vacio2(fila3.asesor) && (normalizar3(fila3.grupo).includes("misi") || String(fila3.cuenta || "").trim().startsWith("41703001")));
           avisosPorTipo.facturacion = [
             `Se detectó facturación nacional en el archivo de Producción: se cargó como Facturación (${armadoFact.hojas.join(" + ")}).`,
             ...lineasMision.length ? [`Misión Internacional: ${lineasMision.length} líneas (suma de BASE para la política nueva).`] : []
@@ -8947,7 +9172,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         mostrarError(tipo, error?.message || "No se pudo leer el archivo.");
         return;
       }
-      if (tipo === "facturacion" && !Object.keys(libro).some((nombre) => normalizar2(nombre).startsWith("facturacion"))) {
+      if (tipo === "facturacion" && !Object.keys(libro).some((nombre) => normalizar3(nombre).startsWith("facturacion"))) {
         ocultarCargando(tipo);
         mostrarError(tipo, `Este archivo no tiene la hoja Facturación. Hojas encontradas: ${Object.keys(libro).join(", ")}.`);
         return;
@@ -8961,15 +9186,15 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       selectHoja.innerHTML = Object.keys(libro).map((nombre) => `<option value="${escaparHtml(nombre)}">${escaparHtml(nombre)}</option>`).join("");
       let preferida;
       if (tipo === "facturacion") {
-        preferida = Object.keys(libro).find((nombre) => normalizar2(nombre).startsWith("facturacion"));
+        preferida = Object.keys(libro).find((nombre) => normalizar3(nombre).startsWith("facturacion"));
       } else {
         const nombres = Object.keys(libro);
-        const exacta = nombres.find((nombre) => normalizar2(nombre) === "productos");
-        const parciales = nombres.filter((nombre) => normalizar2(nombre).includes("producto"));
+        const exacta = nombres.find((nombre) => normalizar3(nombre) === "productos");
+        const parciales = nombres.filter((nombre) => normalizar3(nombre).includes("producto"));
         const usarExacta = obtenerParametros()?.correccionesPropuestas?.hojaProductosExacta === true;
-        preferida = usarExacta ? exacta || parciales[0] : exacta || parciales[0] || nombres.find((n) => normalizar2(n).includes("producto"));
+        preferida = usarExacta ? exacta || parciales[0] : exacta || parciales[0] || nombres.find((n) => normalizar3(n).includes("producto"));
         if (!usarExacta) {
-          preferida = nombres.find((nombre) => normalizar2(nombre) === "productos" || normalizar2(nombre).includes("producto"));
+          preferida = nombres.find((nombre) => normalizar3(nombre) === "productos" || normalizar3(nombre).includes("producto"));
         }
         if (parciales.length > 1) {
           const analisisEvt = analizarAvisosEventos([], document.querySelector("#mes-carga")?.value, obtenerParametros(), { hojasProducto: parciales });
@@ -9025,6 +9250,56 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       if (manual) avisoBreve(`Parámetros BTL cargados · ${plural(btlEventosCargados.size, "evento", "eventos")}`);
       document.dispatchEvent(new Event("liquidacion-actualizada"));
     }
+    function anioDesdeMesCarga() {
+      const mes = document.querySelector("#mes-carga")?.value || obtenerParametros()?.periodo?.meses?.[0] || "2026-11";
+      const anio = Number(String(mes).slice(0, 4));
+      return Number.isFinite(anio) ? anio : 2026;
+    }
+    function tomarBaseSocial(libro, nombreArchivo2) {
+      const nota = contenedor.querySelector("#nota-base-social");
+      const leido = leerBaseSocialDesdeLibro(libro, anioDesdeMesCarga());
+      if (!leido.ok) {
+        if (nota) {
+          nota.innerHTML = `<div class="estado-error"><p>${escaparHtml(leido.error || "No se pudo leer la base social.")}</p><button type="button" class="boton" data-elegir="baseSocial">Elegir otro archivo</button></div>`;
+        }
+        mostrarError("baseSocial", leido.error || "No se pudo leer la base social.");
+        return;
+      }
+      const parametros = obtenerParametros();
+      const aplicado = aplicarBaseSocialAsesores(parametros, leido);
+      guardarEnNavegador();
+      nombresArchivo.baseSocial = nombreArchivo2 || "";
+      resumenArchivos.baseSocial = {
+        archivo: nombreArchivo2 || "",
+        aplicados: aplicado.aplicados,
+        sinMatch: aplicado.sinMatch.length,
+        mes: aplicado.mesMovimiento
+      };
+      marcarZona("baseSocial", nombreArchivo2 || "");
+      pintarEstadoArchivos();
+      const avisos = [];
+      if (aplicado.sinMatch.length) avisos.push(`Sin match: ${aplicado.sinMatch.join(", ")}`);
+      if (nota) {
+        const cierre = leido.total?.cierre != null ? ` · cierre equipo ${leido.total.cierre}` : "";
+        nota.textContent = `${aplicado.aplicados} asesores · ${aplicado.mesBase || "?"} → ${aplicado.mesMovimiento || "?"}${cierre}` + (avisos.length ? ` · ${avisos.join(" · ")}` : "");
+      }
+      avisoBreve(`Base social cargada · ${plural(aplicado.aplicados, "asesor", "asesores")}`);
+      document.dispatchEvent(new Event("liquidacion-actualizada"));
+    }
+    async function alElegirBaseSocial(archivo) {
+      nombresArchivo.baseSocial = archivo.name;
+      contenedor.querySelector(`[data-error="baseSocial"]`)?.replaceChildren();
+      marcarZona("baseSocial", archivo.name);
+      mostrarCargando("baseSocial", "Leyendo asociaciones y retiros…");
+      try {
+        const libro = await leerArchivo(archivo);
+        tomarBaseSocial(libro, archivo.name);
+      } catch (error) {
+        mostrarError("baseSocial", error?.message || "No se pudo leer el archivo.");
+      } finally {
+        ocultarCargando("baseSocial");
+      }
+    }
     contenedor.querySelector("#archivo-facturacion").addEventListener("change", (evento) => {
       const archivo = evento.target.files[0];
       evento.target.value = "";
@@ -9032,6 +9307,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         ocultarCargando("facturacion");
         mostrarError("facturacion", error.message);
       });
+    });
+    contenedor.querySelector("#archivo-baseSocial")?.addEventListener("change", (evento) => {
+      const archivo = evento.target.files[0];
+      evento.target.value = "";
+      if (archivo) alElegirBaseSocial(archivo);
     });
     contenedor.querySelector("#archivo-eventos").addEventListener("change", (evento) => {
       const archivo = evento.target.files[0];
@@ -9211,6 +9491,10 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
             const nota = contenedor.querySelector("#nota-btl");
             if (nota) nota.innerHTML = `<div class="estado-error"><p>${escaparHtml(error.message)}</p><button type="button" class="boton" data-elegir="btl">Elegir otro archivo</button></div>`;
           }).finally(() => ocultarCargando("btl"));
+          return;
+        }
+        if (tipo === "baseSocial") {
+          alElegirBaseSocial(archivo);
           return;
         }
         alElegirArchivo(tipo, archivo).catch((error) => {
@@ -9397,7 +9681,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return oportunidad * factor;
   }
   function texto(valor) {
-    return normalizar2(valor);
+    return normalizar3(valor);
   }
   function mesesPeriodo(parametros) {
     const lista = Array.isArray(parametros?.periodo?.meses) ? parametros.periodo.meses.filter((mes) => /^\d{4}-\d{2}$/.test(String(mes || ""))) : [];
@@ -9471,6 +9755,10 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return { ingresos: leer("ingresos"), retiros: leer("retiros") };
   }
   function baseSocialInicioDelMes(comercial, mes, parametros) {
+    const forzado = comercial?.baseSocialMes?.[mes]?.baseInicio;
+    if (forzado !== null && forzado !== void 0 && forzado !== "" && Number.isFinite(Number(forzado))) {
+      return Number(forzado);
+    }
     if (comercial?.baseSocialInicial === null || comercial?.baseSocialInicial === void 0) return null;
     const origen = parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10";
     const pasos2 = pasosDeBaseSocial(mes, origen);
@@ -10021,13 +10309,19 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       lineas
     };
   }
+  function congresoAplicaEnMes(mes, parametros) {
+    const numero2 = Number(String(mes || "").slice(5));
+    if (!Number.isFinite(numero2) || numero2 < 1) return false;
+    const meses = Array.isArray(parametros?.congreso?.meses) && parametros.congreso.meses.length ? parametros.congreso.meses.map(Number) : [5, 6, 7];
+    return meses.includes(numero2);
+  }
   function metasDelMes(comercial, mes, parametros) {
     const guardadas = comercial.metas?.[mes] || {};
     const cultural = String(mes).slice(5) === String(parametros.cultural.mes).padStart(2, "0") && comercial.cartones != null ? comercial.cartones * parametros.cultural.valorCarton : 0;
     return {
       eduAt: metaProrrateada(comercial, mes, guardadas.eduAt ?? null),
       mision: metaProrrateada(comercial, mes, guardadas.mision ?? null),
-      congreso: metaProrrateada(comercial, mes, guardadas.congreso ?? null),
+      congreso: congresoAplicaEnMes(mes, parametros) ? metaProrrateada(comercial, mes, guardadas.congreso ?? null) : 0,
       cultural: metaProrrateada(comercial, mes, cultural),
       btlBolos: metaBtlBolosDelMes(comercial, mes, parametros),
       pasantia: null,
@@ -10133,6 +10427,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     ventas.eduAt = eduReconocida;
     const bolosProd = produccionBtlBolos(filas, comercial, mes, parametros);
     ventas.btlBolos = bolosProd.produccion;
+    if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
     const metas = metasDelMes(comercial, mes, parametros);
     const ponderado = cumplimientoVentas(ventas, metas, parametros.topeCongreso, parametros.topeProducto);
     const faltantes2 = [...ponderado.faltantes];
@@ -10547,13 +10842,12 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     });
     const eduAtExtra = Number(extras.eduAtExtra);
     if (Number.isFinite(eduAtExtra) && eduAtExtra !== 0) ventas.eduAt += eduAtExtra;
+    if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
     const datosMesDirector = directorMes(parametros, mes);
-    const metaEduAtCrudo = datosMesDirector.metaEduAt;
-    const metaEduAt = metaEduAtCrudo === null || metaEduAtCrudo === void 0 || metaEduAtCrudo === "" ? null : Number(metaEduAtCrudo);
     const metas = {
-      eduAt: Number.isFinite(metaEduAt) ? metaEduAt : null,
+      eduAt: resultados.every((item) => item.metas.eduAt !== null && item.metas.eduAt !== void 0) ? resultados.reduce((s, item) => s + (Number(item.metas.eduAt) || 0), 0) : null,
       mision: resultados.every((item) => item.metas.mision !== null && item.metas.mision !== void 0) ? resultados.reduce((s, item) => s + (Number(item.metas.mision) || 0), 0) : null,
-      congreso: resultados.every((item) => item.metas.congreso !== null) ? resultados.reduce((s, item) => s + (item.metas.congreso || 0), 0) : null,
+      congreso: !congresoAplicaEnMes(mes, parametros) ? 0 : resultados.every((item) => item.metas.congreso !== null) ? resultados.reduce((s, item) => s + (item.metas.congreso || 0), 0) : null,
       cultural: resultados.reduce((s, item) => s + (item.metas.cultural || 0), 0),
       // Meta Bolos del director: fija en parámetros (p. ej. $15.000.000), no la suma de comerciales.
       btlBolos: (() => {
@@ -10564,7 +10858,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       pasantia: null,
       patrocinio: null
     };
-    if (metas.eduAt === null) faltantes2.push("meta Edu/AT del director (Parámetros)");
+    if (metas.eduAt === null) faltantes2.push("meta Edu/AT del equipo (faltan metas de comerciales)");
     if (metas.mision === null) faltantes2.push("meta de misión del equipo (faltan metas de comerciales)");
     if (ventas.pasantia === 0) metas.pasantia = 0;
     if (ventas.patrocinio === 0) metas.patrocinio = 0;
@@ -16557,8 +16851,8 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
   function controlDelAsesor(resultado) {
     const control = obtenerControlHoja4();
     if (!control) return null;
-    const claves = [normalizar2(resultado.nombre), normalizar2(resultado.comercial?.nombreFacturacion)];
-    return control.porAsesor.find((fila3) => claves.includes(normalizar2(fila3.asesor))) || null;
+    const claves = [normalizar3(resultado.nombre), normalizar3(resultado.comercial?.nombreFacturacion)];
+    return control.porAsesor.find((fila3) => claves.includes(normalizar3(fila3.asesor))) || null;
   }
   function grupoProduccion(fila3) {
     const parametros = obtenerParametros();
@@ -16568,14 +16862,14 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (prefijo && codigo.startsWith(prefijo)) {
       return productos.find((item) => item.clave === "anticipos")?.nombre || parametros.anticipos?.etiqueta || "Anticipos";
     }
-    const grupo = normalizar2(fila3.grupo);
-    const producto = productos.find((item) => (item.marcas || []).some((marca) => grupo.includes(normalizar2(marca))));
+    const grupo = normalizar3(fila3.grupo);
+    const producto = productos.find((item) => (item.marcas || []).some((marca) => grupo.includes(normalizar3(marca))));
     return producto?.nombre || String(fila3.grupo || "Otros");
   }
   function chipEstadoFactura(estado) {
     const texto2 = String(estado || "").trim();
     if (!texto2) return `<span class="badge badge--neutro">Sin estado</span>`;
-    const clave6 = normalizar2(texto2);
+    const clave6 = normalizar3(texto2);
     if (clave6.includes("no canc")) return `<span class="badge badge--aviso">No cancelada</span>`;
     if (clave6.includes("cancel")) return `<span class="badge badge--exito">Cancelada</span>`;
     return `<span class="badge badge--neutro">${escaparHtml(texto2)}</span>`;
@@ -17423,7 +17717,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       ${bloque("5.8 Resultado del equipo", `${tabla58Director(liquidacion)}${curvaImpresion({ score: score2, factor, pagoNuevo })}`, "bloque-imp--58")}
       ${bloque("5.4 Ventas del equipo", `
         ${tablaVentasPuntos({ detalle: director.detalleVentas, ventas: director.ventasEquipo, metas: director.metasEquipo, puntosVentas: director.puntos.ventas })}
-        <p class="imp-nota">Meta Edu/AT del director = Parámetros (${moneda3(parametros.director.metaEduAtEquipo)}); Misión = suma de metas de comerciales. Meta Bolos director = ${moneda3(parametros.btlBolos?.metaDirector)}.</p>
+        <p class="imp-nota">Meta Edu/AT y Misión del director = suma de metas de comerciales del mes. Meta Bolos director = ${moneda3(parametros.btlBolos?.metaDirector)}.</p>
       `, "bloque-imp--54")}
       ${tablaIndicadoresImpresionDirector(liquidacion)}
       ${bloque("5.11.5 Bonificación BTL", btlImpresionDirector(liquidacion), "bloque-imp--btl")}
@@ -17632,7 +17926,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const s54 = `
     ${seccionDirector("5.4 Ventas del equipo", `${pts(director.puntos.ventas)} de ${decimal2(pesos6.ventas, 0)} pts`, `
       ${tablaVentasPuntos({ detalle: director.detalleVentas, ventas: director.ventasEquipo, metas: director.metasEquipo, puntosVentas: director.puntos.ventas })}
-      ${verFormula(`Ventas = suma del equipo. Meta Edu/AT del director = Parámetros (${moneda3(parametros.director.metaEduAtEquipo)}); Misión = suma de metas de comerciales. Puntos = ${decimal2(pesos6.ventas, 0)} × Σ (peso × cumplimiento elegible) = ${pts(director.puntos.ventas)}.`)}
+      ${verFormula(`Ventas = suma del equipo. Meta Edu/AT y Misión del director = suma de metas de comerciales del mes. Puntos = ${decimal2(pesos6.ventas, 0)} × Σ (peso × cumplimiento elegible) = ${pts(director.puntos.ventas)}.`)}
       ${rentabilidadEquipo(director, equipo)}`, true)}`;
     const filasBase = equipo.map((item) => {
       const b = item.baseSocial || {};
@@ -18451,7 +18745,13 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const parametros = obtenerParametros();
     const pesoVentas = parametros.pesos.ventas;
     const item = (clave6) => (detalle || []).find((fila3) => fila3.producto === clave6);
-    const lista = claves || ["eduAt", "mision", "congreso", "cultural", "btlBolos"];
+    const lista = (claves || ["eduAt", "mision", "congreso", "cultural", "btlBolos"]).filter((clave6) => {
+      if (clave6 !== "congreso") return true;
+      const meta = metas?.[clave6];
+      const venta = Number(ventas?.[clave6]) || 0;
+      const dato = item(clave6);
+      return Number(meta) > 0 || venta > 0 || Boolean(dato);
+    });
     let hayExceso = false;
     const filas = lista.map((clave6) => {
       const dato = item(clave6);

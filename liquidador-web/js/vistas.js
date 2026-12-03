@@ -1276,7 +1276,7 @@ function fichaImpresionDirector(liquidacion) {
       ${bloque("5.8 Resultado del equipo", `${tabla58Director(liquidacion)}${curvaImpresion({ score, factor, pagoNuevo })}`, "bloque-imp--58")}
       ${bloque("5.4 Ventas del equipo", `
         ${tablaVentasPuntos({ detalle: director.detalleVentas, ventas: director.ventasEquipo, metas: director.metasEquipo, puntosVentas: director.puntos.ventas })}
-        <p class="imp-nota">Meta Edu/AT del director = Parámetros (${moneda(parametros.director.metaEduAtEquipo)}); Misión = suma de metas de comerciales. Meta Bolos director = ${moneda(parametros.btlBolos?.metaDirector)}.</p>
+        <p class="imp-nota">Meta Edu/AT y Misión del director = suma de metas de comerciales del mes. Meta Bolos director = ${moneda(parametros.btlBolos?.metaDirector)}.</p>
       `, "bloque-imp--54")}
       ${tablaIndicadoresImpresionDirector(liquidacion)}
       ${bloque("5.11.5 Bonificación BTL", btlImpresionDirector(liquidacion), "bloque-imp--btl")}
@@ -1523,7 +1523,7 @@ function seccionesDirector(liquidacion) {
   const s54 = `
     ${seccionDirector("5.4 Ventas del equipo", `${pts(director.puntos.ventas)} de ${decimal(pesos.ventas, 0)} pts`, `
       ${tablaVentasPuntos({ detalle: director.detalleVentas, ventas: director.ventasEquipo, metas: director.metasEquipo, puntosVentas: director.puntos.ventas })}
-      ${verFormula(`Ventas = suma del equipo. Meta Edu/AT del director = Parámetros (${moneda(parametros.director.metaEduAtEquipo)}); Misión = suma de metas de comerciales. Puntos = ${decimal(pesos.ventas, 0)} × Σ (peso × cumplimiento elegible) = ${pts(director.puntos.ventas)}.`)}
+      ${verFormula(`Ventas = suma del equipo. Meta Edu/AT y Misión del director = suma de metas de comerciales del mes. Puntos = ${decimal(pesos.ventas, 0)} × Σ (peso × cumplimiento elegible) = ${pts(director.puntos.ventas)}.`)}
       ${rentabilidadEquipo(director, equipo)}`, true)}`;
 
   // 5.5
@@ -2461,7 +2461,14 @@ function tablaVentasPuntos({ detalle, ventas, metas, puntosVentas, claves }) {
   const parametros = obtenerParametros();
   const pesoVentas = parametros.pesos.ventas;
   const item = (clave) => (detalle || []).find((fila) => fila.producto === clave);
-  const lista = claves || ["eduAt", "mision", "congreso", "cultural", "btlBolos"];
+  const lista = (claves || ["eduAt", "mision", "congreso", "cultural", "btlBolos"]).filter((clave) => {
+    if (clave !== "congreso") return true;
+    const meta = metas?.[clave];
+    const venta = Number(ventas?.[clave]) || 0;
+    const dato = item(clave);
+    // Solo mayo–julio: sin meta ni venta no se muestra la fila.
+    return (Number(meta) > 0) || venta > 0 || Boolean(dato);
+  });
   let hayExceso = false;
   const filas = lista.map((clave) => {
     const dato = item(clave);

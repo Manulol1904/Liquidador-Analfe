@@ -196,8 +196,14 @@ export function movimientosBaseSocialDelMes(comercial, mes, parametros) {
 /**
  * Base de apertura del mes = cierre a 30 del mes anterior.
  * Octubre (origen): baseSocialInicial (30 sep). Noviembre: cierre de octubre; etc.
+ * Si el Excel de Asociaciones/Retiros dejó baseSocialMes[mes].baseInicio, se usa ese valor
+ * (p. ej. «Base Oct.» al liquidar noviembre).
  */
 export function baseSocialInicioDelMes(comercial, mes, parametros) {
+  const forzado = comercial?.baseSocialMes?.[mes]?.baseInicio;
+  if (forzado !== null && forzado !== undefined && forzado !== "" && Number.isFinite(Number(forzado))) {
+    return Number(forzado);
+  }
   if (comercial?.baseSocialInicial === null || comercial?.baseSocialInicial === undefined) return null;
   const origen = parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10";
   const pasos = pasosDeBaseSocial(mes, origen);
@@ -394,7 +400,7 @@ export function esJornadaAnalfista(fila, parametros) {
  * Filas de Facturación que suman a la producción del esquema anterior.
  * Fuera: Misión (va por CANTIDAD × valor fijo), BTL genérico, cultural y Jornada Analfista.
  * Excepción: BTL Bolos si el comercial tiene btlBolosAnterior o es el responsable
- * del mapa asignacionCuenta (p. ej. Tatiana).
+ * del mapa opcional asignacionCuenta (vacío = asesor Excel).
  */
 export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
   if (esJornadaAnalfista(fila, parametros)) return false;
@@ -925,7 +931,7 @@ export function metaBtlBolosDelMes(comercial, mes, parametros) {
 /**
  * BTL Bolos en 5.4: suma de BASE de Producción/Facturación (CANCELADA del mes).
  * La meta es aparte (metaBtlBolosDelMes). No pasa por 5.11.5.
- * Atribución por mapa cuenta→responsable cuando existe.
+ * Atribución al asesor Excel (mapa asignacionCuenta solo si está configurado).
  */
 export function produccionBtlBolos(filas, comercial, mes, parametros) {
   const cfg = parametros?.btlBolos;
@@ -942,6 +948,16 @@ export function produccionBtlBolos(filas, comercial, mes, parametros) {
   };
 }
 
+/** Congreso Nacional (5.11.2): solo mayo, junio y julio. */
+export function congresoAplicaEnMes(mes, parametros) {
+  const numero = Number(String(mes || "").slice(5));
+  if (!Number.isFinite(numero) || numero < 1) return false;
+  const meses = Array.isArray(parametros?.congreso?.meses) && parametros.congreso.meses.length
+    ? parametros.congreso.meses.map(Number)
+    : [5, 6, 7];
+  return meses.includes(numero);
+}
+
 function metasDelMes(comercial, mes, parametros) {
   const guardadas = comercial.metas?.[mes] || {};
   const cultural = String(mes).slice(5) === String(parametros.cultural.mes).padStart(2, "0") && comercial.cartones != null
@@ -950,7 +966,9 @@ function metasDelMes(comercial, mes, parametros) {
   return {
     eduAt: metaProrrateada(comercial, mes, guardadas.eduAt ?? null),
     mision: metaProrrateada(comercial, mes, guardadas.mision ?? null),
-    congreso: metaProrrateada(comercial, mes, guardadas.congreso ?? null),
+    congreso: congresoAplicaEnMes(mes, parametros)
+      ? metaProrrateada(comercial, mes, guardadas.congreso ?? null)
+      : 0,
     cultural: metaProrrateada(comercial, mes, cultural),
     btlBolos: metaBtlBolosDelMes(comercial, mes, parametros),
     pasantia: null,
@@ -1029,7 +1047,7 @@ export function factorMisionPoliticaNueva(parametros) {
  */
 /**
  * Meta mensual del esquema anterior = meta Edu/AT de la política nueva.
- * Congreso no aplica en nov/dic. Si anteriorMes[mes].meta está vacía, usa metas[mes].eduAt.
+ * Si anteriorMes[mes].meta está vacía, usa metas[mes].eduAt.
  */
 export function metaAnteriorDelMes(comercial, mes) {
   const crudo = comercial?.anteriorMes?.[mes]?.meta;
@@ -1097,6 +1115,8 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
   // BTL Bolos: venta = BASE CANCELADA del Excel; meta fija (p. ej. $5M) aunque venta sea 0.
   const bolosProd = produccionBtlBolos(filas, comercial, mes, parametros);
   ventas.btlBolos = bolosProd.produccion;
+  // Congreso solo mayo–julio: fuera de temporada no entra a 5.4.
+  if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
 
   const metas = metasDelMes(comercial, mes, parametros);
   const ponderado = cumplimientoVentas(ventas, metas, parametros.topeCongreso, parametros.topeProducto);
@@ -1565,18 +1585,21 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   // Canal nacional / Dirección Comercial (y otros asesores fuera del equipo) en Edu/AT.
   const eduAtExtra = Number(extras.eduAtExtra);
   if (Number.isFinite(eduAtExtra) && eduAtExtra !== 0) ventas.eduAt += eduAtExtra;
-  // Meta Edu/AT del director: parámetro fijo (metaEduAtEquipo). Meta misión = suma de comerciales.
+  if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
+  // Meta Edu/AT y misión del director = suma de metas de comerciales del mes seleccionado.
   const datosMesDirector = directorMes(parametros, mes);
-  const metaEduAtCrudo = datosMesDirector.metaEduAt;
-  const metaEduAt = metaEduAtCrudo === null || metaEduAtCrudo === undefined || metaEduAtCrudo === ""
-    ? null
-    : Number(metaEduAtCrudo);
   const metas = {
-    eduAt: Number.isFinite(metaEduAt) ? metaEduAt : null,
+    eduAt: resultados.every((item) => item.metas.eduAt !== null && item.metas.eduAt !== undefined)
+      ? resultados.reduce((s, item) => s + (Number(item.metas.eduAt) || 0), 0)
+      : null,
     mision: resultados.every((item) => item.metas.mision !== null && item.metas.mision !== undefined)
       ? resultados.reduce((s, item) => s + (Number(item.metas.mision) || 0), 0)
       : null,
-    congreso: resultados.every((item) => item.metas.congreso !== null) ? resultados.reduce((s, item) => s + (item.metas.congreso || 0), 0) : null,
+    congreso: !congresoAplicaEnMes(mes, parametros)
+      ? 0
+      : (resultados.every((item) => item.metas.congreso !== null)
+        ? resultados.reduce((s, item) => s + (item.metas.congreso || 0), 0)
+        : null),
     cultural: resultados.reduce((s, item) => s + (item.metas.cultural || 0), 0),
     // Meta Bolos del director: fija en parámetros (p. ej. $15.000.000), no la suma de comerciales.
     btlBolos: (() => {
@@ -1587,7 +1610,7 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
     pasantia: null,
     patrocinio: null,
   };
-  if (metas.eduAt === null) faltantes.push("meta Edu/AT del director (Parámetros)");
+  if (metas.eduAt === null) faltantes.push("meta Edu/AT del equipo (faltan metas de comerciales)");
   if (metas.mision === null) faltantes.push("meta de misión del equipo (faltan metas de comerciales)");
   if (ventas.pasantia === 0) metas.pasantia = 0;
   if (ventas.patrocinio === 0) metas.patrocinio = 0;

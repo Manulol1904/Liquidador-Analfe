@@ -3,13 +3,14 @@
  * El archivo no se envía a internet: se lee en el navegador.
  */
 
-import { fijarEventosBtl, fijarMetaAnterior, obtenerParametros } from "./parametros.js";
+import { fijarEventosBtl, fijarMetaAnterior, guardarEnNavegador, obtenerParametros } from "./parametros.js";
 import { sincronizarParametrosBtl, unirEventos } from "./btlArchivos.js";
 import { htmlSeccionBtl, iniciarSeccionBtl } from "./cargaBtl.js";
 import { avisoBreve, escaparHtml, plural } from "./utilidades.js";
 import { cargarEncabezadosDeArchivo, estadoDeEncabezados } from "./encabezados.js";
 import { empaquetado } from "./recursos.js";
 import { analizarAvisosEventos, analizarAvisosProduccion } from "./avisos_carga.js";
+import { aplicarBaseSocialAsesores, leerBaseSocialDesdeLibro } from "./base_social_carga.js";
 
 /** Último análisis de riesgos de carga (Pieza 5.1 → registro de pendientes). */
 let ultimoAnalisisCarga = { produccion: { textos: [], casos: [] }, eventos: { textos: [], casos: [] } };
@@ -943,8 +944,8 @@ function zonaArchivo(tipo, titulo, conColumnas = true, ayuda = "") {
 /** Pinta la pestaña de carga y deja los datos listos para las fases siguientes. */
 export function iniciarCarga(contenedor) {
   const estado = { facturacion: null, eventos: null };
-  const nombresArchivo = { facturacion: "", eventos: "", btl: "" };
-  const resumenArchivos = { facturacion: null, eventos: null, btl: null };
+  const nombresArchivo = { facturacion: "", eventos: "", btl: "", baseSocial: "" };
+  const resumenArchivos = { facturacion: null, eventos: null, btl: null, baseSocial: null };
   const avisosPorTipo = { facturacion: [], eventos: [] };
   const vistas = { facturacion: null, eventos: null };
   const vistaUi = {
@@ -970,6 +971,11 @@ export function iniciarCarga(contenedor) {
         ${zonaArchivo("eventos", "Márgenes de eventos", true, "Informe PRODUCTOS (márgenes Edu/AT). Si subes aquí el Excel nacional de facturación, se carga como Facturación + Misión.")}
         <div class="zona-error" data-error="eventos"></div>
         <p class="nota-union" id="nota-union" hidden></p>
+      </article>
+      <article class="tarjeta tarjeta-archivo">
+        ${zonaArchivo("baseSocial", "Base social · Asociaciones y retiros", false, "Excel «Asociaciones & Retiros por Asesor»: Base del mes anterior + ingresos/retiros del mes (p. ej. Base Oct. + movimientos de noviembre).")}
+        <div class="zona-error" data-error="baseSocial"></div>
+        <p class="nota-union" id="nota-base-social"></p>
       </article>
       <article class="tarjeta tarjeta-archivo">
         <h3>Encabezados de los comerciales (opcional)</h3>
@@ -1038,6 +1044,7 @@ export function iniciarCarga(contenedor) {
     const facturas = resumenArchivos.facturacion;
     const produccion = resumenArchivos.eventos;
     const btl = resumenArchivos.btl;
+    const baseSocial = resumenArchivos.baseSocial;
     const union = produccion && facturacionCargada.length && facturaAEventoCargada.size
       ? resumenUnion(facturacionCargada, facturaAEventoCargada, document.querySelector("#mes-carga").value)
       : null;
@@ -1060,6 +1067,11 @@ export function iniciarCarga(contenedor) {
             ? plural(produccion.detalle || 0, "línea", "líneas")
             : plural(produccion.eventosMes, "evento", "eventos")
         : "",
+    });
+    pintarTarjeta("baseSocial", {
+      estado: baseSocial ? (baseSocial.sinMatch ? aviso : cargado(nombresArchivo.baseSocial)) : opcional,
+      detalle: baseSocial ? (nombresArchivo.baseSocial || "") : "",
+      dato: baseSocial ? plural(baseSocial.aplicados, "asesor", "asesores") : "",
     });
     pintarTarjeta("btl", {
       estado: btl ? cargado(nombresArchivo.btl) : opcional,
@@ -1478,6 +1490,60 @@ export function iniciarCarga(contenedor) {
     document.dispatchEvent(new Event("liquidacion-actualizada"));
   }
 
+  function anioDesdeMesCarga() {
+    const mes = document.querySelector("#mes-carga")?.value || obtenerParametros()?.periodo?.meses?.[0] || "2026-11";
+    const anio = Number(String(mes).slice(0, 4));
+    return Number.isFinite(anio) ? anio : 2026;
+  }
+
+  function tomarBaseSocial(libro, nombreArchivo) {
+    const nota = contenedor.querySelector("#nota-base-social");
+    const leido = leerBaseSocialDesdeLibro(libro, anioDesdeMesCarga());
+    if (!leido.ok) {
+      if (nota) {
+        nota.innerHTML = `<div class="estado-error"><p>${escaparHtml(leido.error || "No se pudo leer la base social.")}</p><button type="button" class="boton" data-elegir="baseSocial">Elegir otro archivo</button></div>`;
+      }
+      mostrarError("baseSocial", leido.error || "No se pudo leer la base social.");
+      return;
+    }
+    const parametros = obtenerParametros();
+    const aplicado = aplicarBaseSocialAsesores(parametros, leido);
+    guardarEnNavegador();
+    nombresArchivo.baseSocial = nombreArchivo || "";
+    resumenArchivos.baseSocial = {
+      archivo: nombreArchivo || "",
+      aplicados: aplicado.aplicados,
+      sinMatch: aplicado.sinMatch.length,
+      mes: aplicado.mesMovimiento,
+    };
+    marcarZona("baseSocial", nombreArchivo || "");
+    pintarEstadoArchivos();
+    const avisos = [];
+    if (aplicado.sinMatch.length) avisos.push(`Sin match: ${aplicado.sinMatch.join(", ")}`);
+    if (nota) {
+      const cierre = leido.total?.cierre != null ? ` · cierre equipo ${leido.total.cierre}` : "";
+      nota.textContent = `${aplicado.aplicados} asesores · ${aplicado.mesBase || "?"} → ${aplicado.mesMovimiento || "?"}${cierre}`
+        + (avisos.length ? ` · ${avisos.join(" · ")}` : "");
+    }
+    avisoBreve(`Base social cargada · ${plural(aplicado.aplicados, "asesor", "asesores")}`);
+    document.dispatchEvent(new Event("liquidacion-actualizada"));
+  }
+
+  async function alElegirBaseSocial(archivo) {
+    nombresArchivo.baseSocial = archivo.name;
+    contenedor.querySelector(`[data-error="baseSocial"]`)?.replaceChildren();
+    marcarZona("baseSocial", archivo.name);
+    mostrarCargando("baseSocial", "Leyendo asociaciones y retiros…");
+    try {
+      const libro = await leerArchivo(archivo);
+      tomarBaseSocial(libro, archivo.name);
+    } catch (error) {
+      mostrarError("baseSocial", error?.message || "No se pudo leer el archivo.");
+    } finally {
+      ocultarCargando("baseSocial");
+    }
+  }
+
   contenedor.querySelector("#archivo-facturacion").addEventListener("change", (evento) => {
     const archivo = evento.target.files[0];
     evento.target.value = "";
@@ -1485,6 +1551,11 @@ export function iniciarCarga(contenedor) {
       ocultarCargando("facturacion");
       mostrarError("facturacion", error.message);
     });
+  });
+  contenedor.querySelector("#archivo-baseSocial")?.addEventListener("change", (evento) => {
+    const archivo = evento.target.files[0];
+    evento.target.value = "";
+    if (archivo) alElegirBaseSocial(archivo);
   });
   contenedor.querySelector("#archivo-eventos").addEventListener("change", (evento) => {
     const archivo = evento.target.files[0];
@@ -1665,6 +1736,10 @@ export function iniciarCarga(contenedor) {
           const nota = contenedor.querySelector("#nota-btl");
           if (nota) nota.innerHTML = `<div class="estado-error"><p>${escaparHtml(error.message)}</p><button type="button" class="boton" data-elegir="btl">Elegir otro archivo</button></div>`;
         }).finally(() => ocultarCargando("btl"));
+        return;
+      }
+      if (tipo === "baseSocial") {
+        alElegirBaseSocial(archivo);
         return;
       }
       alElegirArchivo(tipo, archivo).catch((error) => {

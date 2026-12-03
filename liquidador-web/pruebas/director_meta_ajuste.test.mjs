@@ -36,14 +36,24 @@ describe("meta misión director", () => {
     assert.notEqual(dir.metasEquipo.mision, p.director.metaMisionEquipo);
   });
 
-  it("meta Edu/AT del director usa el parámetro fijo 280.000.000", () => {
+  it("meta Edu/AT del director = suma de metas Edu/AT de comerciales del mes", () => {
     const stubs = [
-      resultadoStub({ nombre: "A", misionMeta: 1, eduAt: 10 }),
-      resultadoStub({ nombre: "B", misionMeta: 1, eduAt: 20 }),
+      resultadoStub({ nombre: "A", misionMeta: 1, eduAt: 10_000_000 }),
+      resultadoStub({ nombre: "B", misionMeta: 1, eduAt: 24_135_714 }),
+      resultadoStub({ nombre: "C", misionMeta: 1, eduAt: 5_000_000 }),
     ];
-    const dir = metodosDirector(stubs, p, "2026-10");
-    assert.equal(p.director.metaEduAtEquipo, 280_000_000);
-    assert.equal(dir.metasEquipo.eduAt, 280_000_000);
+    const dir = metodosDirector(stubs, p, "2026-11");
+    assert.equal(dir.metasEquipo.eduAt, 10_000_000 + 24_135_714 + 5_000_000);
+    assert.notEqual(dir.metasEquipo.eduAt, p.director.metaEduAtEquipo);
+  });
+
+  it("meta Edu/AT queda pendiente si algún comercial no la tiene", () => {
+    const stubs = [
+      resultadoStub({ nombre: "A", misionMeta: 1, eduAt: 10_000_000 }),
+      resultadoStub({ nombre: "B", misionMeta: 1, eduAt: null }),
+    ];
+    const dir = metodosDirector(stubs, p, "2026-11");
+    assert.equal(dir.metasEquipo.eduAt, null);
   });
 
   it("queda pendiente si algún comercial no tiene meta de misión", () => {

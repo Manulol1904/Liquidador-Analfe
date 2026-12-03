@@ -164,6 +164,12 @@ function asegurarGerencia(parametros) {
   // Regla definida: Misión en política nueva solo CANCELADA.
   parametros.correccionesPropuestas.misionNuevaSoloCuentan = true;
 
+  if (!parametros.congreso || typeof parametros.congreso !== "object") {
+    parametros.congreso = clonar(base.congreso);
+  } else if (!Array.isArray(parametros.congreso.meses) || !parametros.congreso.meses.length) {
+    parametros.congreso.meses = clonar(base.congreso.meses);
+  }
+
   if (!parametros.btlBolos || typeof parametros.btlBolos !== "object") {
     parametros.btlBolos = clonar(base.btlBolos);
   } else {
@@ -186,11 +192,11 @@ function asegurarGerencia(parametros) {
         }
       }
     }
-    // Mapa cuenta→responsable es de código (no hay UI); siempre alinea al base.
-    if ((base.btlBolos.asignacionCuenta || []).length) {
-      parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta);
-    } else if (!Array.isArray(parametros.btlBolos.asignacionCuenta)) {
-      parametros.btlBolos.asignacionCuenta = [];
+    // Sin hardcode cuenta→responsable: Bolos van al asesor del Excel.
+    parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta || []);
+    // Vacío = todos los meses de la transición (oct–dic); no quedar pegado a un mes viejo.
+    if (base.btlBolos.mes === "" || base.btlBolos.mes == null) {
+      parametros.btlBolos.mes = "";
     }
     if (!Number.isFinite(Number(parametros.btlBolos.meta)) || Number(parametros.btlBolos.meta) <= 0) {
       parametros.btlBolos.meta = base.btlBolos.meta;
@@ -318,17 +324,16 @@ export const PARAMETROS_INICIALES = {
    */
   btlBolos: {
     activo: true,
-    mes: "2026-10",
+    /** Vacío = todos los meses; Bolos/Encuentros Deportivos por asesor del Excel. */
+    mes: "",
     meta: 5_000_000,
     /** Meta de BTL Bolos del director en 5.4 (fija). */
     metaDirector: 15_000_000,
     marcasCuenta: ["bolos", "27209528", "encuentros deportivos"],
     /** Lista opcional; vacía = comerciales con btlBolos: true en el equipo. */
     comerciales: [],
-    /** Si la cuenta coincide, se atribuye a responsable aunque el asesor Excel sea otro. */
-    asignacionCuenta: [
-      { marcas: ["27209528", "encuentros deportivos"], responsable: "Tatiana" },
-    ],
+    /** Vacío = atribuye al asesor de la fila (no hardcodear a un comercial). */
+    asignacionCuenta: [],
   },
   productos: [
     { clave: "educacion", nombre: "Educación", marcas: ["educ"] },
@@ -483,6 +488,10 @@ export const PARAMETROS_INICIALES = {
   cultural: {
     valorCarton: 40000,
     mes: 12,
+  },
+  /** Congreso Nacional solo en estos meses (1–12). Fuera: no meta, no venta 5.4, no columna. */
+  congreso: {
+    meses: [5, 6, 7],
   },
   satisfaccionEsperada: 80,
   serfiscal: {
@@ -894,6 +903,14 @@ function filaComercial(personaActual, indice) {
     </tr>`;
 }
 
+function congresoAplicaMesVista(mes) {
+  const numero = Number(String(mes).split("-")[1]);
+  const meses = Array.isArray(parametrosActuales?.congreso?.meses) && parametrosActuales.congreso.meses.length
+    ? parametrosActuales.congreso.meses.map(Number)
+    : [5, 6, 7];
+  return meses.includes(numero);
+}
+
 function filaMetas(personaActual, indice) {
   const mes = mesMetas;
   const bloqueado = Boolean(personaActual.activoDesde && mes < personaActual.activoDesde);
@@ -912,7 +929,10 @@ function filaMetas(personaActual, indice) {
     : personaActual.cartones === null
       ? "Pendiente"
       : Math.round(personaActual.cartones * parametrosActuales.cultural.valorCarton).toLocaleString("es-CO");
-  return `<tr><th>${escaparHtml(personaActual.nombre)}</th>${celda("eduAt")}${celda("mision")}${celda("congreso")}<td data-cultural="${indice}">${escaparHtml(cultural)}</td></tr>`;
+  const congresoCelda = congresoAplicaMesVista(mes)
+    ? celda("congreso")
+    : `<td class="num" title="Congreso solo mayo–julio">—</td>`;
+  return `<tr><th>${escaparHtml(personaActual.nombre)}</th>${celda("eduAt")}${celda("mision")}${congresoCelda}<td data-cultural="${indice}">${escaparHtml(cultural)}</td></tr>`;
 }
 
 /** Fórmula de referencia para el placeholder de meta de base social. */
@@ -949,7 +969,7 @@ const GRUPOS_PARAMETROS = [
   { id: "director", titulo: "Director", ayuda: "Datos del director y método para armar el score del equipo." },
   { id: "comerciales", titulo: "Comerciales", ayuda: "Datos por comercial. El documento y el cargo van en la segunda línea de cada nombre." },
   { id: "escenarios", titulo: "Escenarios", ayuda: "Solo para la pestaña «Comparación de escenarios». No cambia la liquidación oficial, las fichas ni los Excel. Se edita después de desbloquear con la clave; el desbloqueo dura hasta recargar la página." },
-  { id: "metas", titulo: "Metas por mes", ayuda: "Congreso vacío en noviembre/diciembre = no aplica. La meta del esquema anterior es la misma Edu/AT del mes. Cultural = cartones × valor del cartón." },
+  { id: "metas", titulo: "Metas por mes", ayuda: "Congreso solo mayo–julio. Cultural = cartones × valor del cartón. Meta anterior del mes = Edu/AT si la celda está vacía." },
 ];
 
 let grupoParametros = "reglas";
@@ -1161,7 +1181,7 @@ function htmlFormulario() {
           </table>
         </div>`),
     metas: tarjetaParam("Metas por mes", ["baseSocial.incrementoPorMes", "baseSocial.mesOrigen"], `
-        <p>La actividad cultural del mes ${escaparHtml(p.cultural.mes)} es cartones × valor del cartón. Congreso vacío en noviembre/diciembre = no aplica. La meta anterior del mes = Edu/AT (si la celda de Política anterior está vacía).</p>
+        <p>La actividad cultural del mes ${escaparHtml(p.cultural.mes)} es cartones × valor del cartón. Congreso solo mayo–julio (fuera de esos meses = —). La meta anterior del mes = Edu/AT (si la celda de Política anterior está vacía).</p>
         <div class="segmentos" role="tablist" aria-label="Mes de las metas">
           ${meses.map((mes) => `<button type="button" data-mes-vista="${mes}" class="${mes === mesMetas ? "activa" : ""}">${mesLegible(mes)}</button>`).join("")}
         </div>
