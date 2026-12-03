@@ -118,13 +118,19 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     const p = structuredClone(PARAMETROS_INICIALES);
     p.btlBolos.asignacionCuenta = [{ marcas: ["27209528"], responsable: "Tatiana" }];
 
-    const tatiana = comercialBog("Tatiana", { btlBolos: true, btlBolosAnterior: true });
+    // Nombre completo como en equipo; el mapa usa solo «Tatiana».
+    const tatiana = comercialBog("Tatiana Acuña", {
+      nombreFacturacion: "Tatiana Acuña",
+      nombreCorto: "Tatiana",
+      btlBolos: true,
+      btlBolosAnterior: true,
+    });
     const hernando = comercialBog("Hernando", { btlBolos: true, btlBolosAnterior: false });
 
     const filas = [
       { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "Educación", cuenta: "41601103", base: 8_000_000, fecha: fecha(10), estado: ESTADO, factura: "E-H" },
       { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 2_500_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS-H" },
-      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana", grupo: "Educación", cuenta: "41601103", base: 9_000_000, fecha: fecha(11), estado: ESTADO, factura: "E-T" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "Educación", cuenta: "41601103", base: 9_000_000, fecha: fecha(11), estado: ESTADO, factura: "E-T" },
     ];
 
     const sinMapa = paramsSinAsignacion();
@@ -135,6 +141,7 @@ describe("BTL Bolos en 5.4 y anterior", () => {
 
     assert.equal(metaBtlBolosDelMes(hernando, MES, p), 0);
     assert.equal(metaBtlBolosDelMes(tatiana, MES, p), 5_000_000);
+    assert.equal(metaBtlBolosDelMes(comercialBog("Tatiana Acuña", { btlBolos: false }), MES, p), 5_000_000);
 
     const prodH = produccionBtlBolos(filas, hernando, MES, p);
     const prodT = produccionBtlBolos(filas, tatiana, MES, p);
@@ -156,4 +163,26 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.equal(antH.lineas.some((f) => f.factura === "BOLOS-H"), false);
     assert.equal(antH.produccionBase, 8_000_000);
   });
+
+  it("Tatiana: Bolos entran a política anterior aunque anticipos estén en excluir", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    p.anticipos.politicaAnterior = "excluir";
+    p.btlBolos.asignacionCuenta = [{ marcas: ["27209528"], responsable: "Tatiana" }];
+    const tatiana = comercialBog("Tatiana Acuña", {
+      nombreFacturacion: "Tatiana Acuña",
+      nombreCorto: "Tatiana",
+      btlBolos: true,
+      btlBolosAnterior: true,
+    });
+    const filas = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Hernando", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 3_000_000, fecha: fecha(12), estado: ESTADO, factura: "BOLOS-H" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "Educación", cuenta: "41601103", base: 5_000_000, fecha: fecha(10), estado: ESTADO, factura: "E1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 1_200_000, fecha: fecha(14), estado: ESTADO, factura: "BOLOS-T" },
+    ];
+    const ant = produccionAnterior(filas, tatiana, MES, p);
+    assert.equal(ant.produccionBase, 5_000_000 + 3_000_000 + 1_200_000);
+    assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-H"));
+    assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-T"));
+  });
 });
+

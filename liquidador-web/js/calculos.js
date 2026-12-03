@@ -216,9 +216,12 @@ export function esCuentaAnticipo(cuenta, parametros) {
  * ¿Esta fila cuenta según el selector de anticipos?
  * politica: "anterior" | "nueva". Default incluir (comportamiento histórico).
  * Filas que no son anticipo siempre pasan.
+ * BTL Bolos en esquema anterior no los corta el selector genérico: entran por la
+ * excepción Bolos (btlBolosAnterior / mapa cuenta→responsable).
  */
 export function cuentaFilaAnticipo(fila, parametros, politica) {
   if (!esCuentaAnticipo(fila?.cuenta, parametros)) return true;
+  if (politica === "anterior" && esBtlBolos(fila, parametros)) return true;
   const clave = politica === "nueva" ? "politicaNueva" : "politicaAnterior";
   return parametros?.anticipos?.[clave] !== "excluir";
 }
@@ -326,14 +329,24 @@ export function esJornadaAnalfista(fila, parametros) {
 /**
  * Filas de Facturación que suman a la producción del esquema anterior.
  * Fuera: Misión (va por CANTIDAD × valor fijo), BTL genérico, cultural y Jornada Analfista.
- * Excepción: BTL Bolos si el comercial tiene btlBolosAnterior (p. ej. Tatiana).
+ * Excepción: BTL Bolos si el comercial tiene btlBolosAnterior o es el responsable
+ * del mapa asignacionCuenta (p. ej. Tatiana).
  */
 export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
   if (esJornadaAnalfista(fila, parametros)) return false;
   const producto = clasificarProducto(fila?.grupo, fila?.cuenta, parametros);
   if (producto === "mision" || producto === "cultural") return false;
   if (producto === "btl") {
-    return esBtlBolos(fila, parametros) && comercial?.btlBolosAnterior === true;
+    if (!esBtlBolos(fila, parametros)) return false;
+    if (comercial?.btlBolosAnterior === true) return true;
+    const resp = responsableBtlBolos(fila, parametros);
+    return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
+  }
+  // Bolos a veces no vienen con grupo BTL; igual aplican la excepción anterior.
+  if (esBtlBolos(fila, parametros)) {
+    if (comercial?.btlBolosAnterior === true) return true;
+    const resp = responsableBtlBolos(fila, parametros);
+    return Boolean(resp && comercial && coincideResponsableNombre(resp, comercial));
   }
   return true;
 }
@@ -742,7 +755,13 @@ export function esBtlBolos(fila, parametros) {
 function coincideResponsableNombre(responsable, comercial) {
   const r = texto(responsable);
   if (!r || !comercial) return false;
-  return r === texto(comercial.nombre) || r === texto(comercial.nombreFacturacion) || r === texto(comercial.nombreCorto);
+  const candidatos = [comercial.nombre, comercial.nombreFacturacion, comercial.nombreCorto]
+    .map((n) => texto(n))
+    .filter(Boolean);
+  if (candidatos.some((c) => c === r)) return true;
+  // «Tatiana» debe coincidir con «Tatiana Acuña» (nombre corto / primer token).
+  const token = (s) => String(s || "").split(/\s+/)[0] || "";
+  return candidatos.some((c) => token(c) === r || token(r) === token(c) || c.startsWith(`${r} `) || r.startsWith(`${c} `));
 }
 
 /**
