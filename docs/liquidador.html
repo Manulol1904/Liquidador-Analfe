@@ -9385,6 +9385,51 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (diferencia < 0) return null;
     return diferencia + 1;
   }
+  function mesAnterior(mes) {
+    const [anio, numero2] = String(mes || "").split("-").map(Number);
+    if (!anio || !numero2) return null;
+    const d = new Date(Date.UTC(anio, numero2 - 2, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
+  function mesSiguiente(mes) {
+    const [anio, numero2] = String(mes || "").split("-").map(Number);
+    if (!anio || !numero2) return null;
+    const d = new Date(Date.UTC(anio, numero2, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
+  var NOMBRES_MES_BASE = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  function etiquetaBaseSocialCorte(mesCorte) {
+    const numero2 = Number(String(mesCorte || "").split("-")[1]);
+    const nombre = NOMBRES_MES_BASE[numero2 - 1];
+    if (!nombre) return "Base social de apertura";
+    return `Base social a 30 de ${nombre}`;
+  }
+  function movimientosBaseSocialDelMes(comercial, mes, parametros) {
+    const origen = parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10";
+    const bloque = comercial?.baseSocialMes?.[mes] || {};
+    const leer = (clave6) => {
+      if (Object.prototype.hasOwnProperty.call(bloque, clave6) && bloque[clave6] !== void 0) return bloque[clave6];
+      if (String(mes) === String(origen)) return comercial?.[clave6] === void 0 ? 0 : comercial[clave6];
+      return 0;
+    };
+    return { ingresos: leer("ingresos"), retiros: leer("retiros") };
+  }
+  function baseSocialInicioDelMes(comercial, mes, parametros) {
+    if (comercial?.baseSocialInicial === null || comercial?.baseSocialInicial === void 0) return null;
+    const origen = parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10";
+    const pasos2 = pasosDeBaseSocial(mes, origen);
+    if (pasos2 === null) return null;
+    let base = Number(comercial.baseSocialInicial);
+    let cursor = origen;
+    for (let i = 1; i < pasos2; i += 1) {
+      const mov = movimientosBaseSocialDelMes(comercial, cursor, parametros);
+      if (mov.ingresos === null || mov.retiros === null) return null;
+      base = Math.round(base + Number(mov.ingresos || 0) - Number(mov.retiros || 0));
+      cursor = mesSiguiente(cursor);
+      if (!cursor) return null;
+    }
+    return base;
+  }
   function metaBaseSocialCalculada(comercial, mes, parametros) {
     const pasos2 = pasosDeBaseSocial(mes, parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10");
     if (comercial?.baseSocialInicial === null || comercial?.baseSocialInicial === void 0 || pasos2 === null) return null;
@@ -10032,20 +10077,35 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const puntos = {};
     puntos.ventas = ponderado.cumplimiento === null ? null : parametros.pesos.ventas * Math.min(ponderado.cumplimiento, tope);
     const pasos2 = pasosDeBaseSocial(mes, parametros.baseSocial.mesOrigen);
-    const ingresos = comercial.ingresos === void 0 ? 0 : comercial.ingresos;
-    const retiros = comercial.retiros === void 0 ? 0 : comercial.retiros;
-    let baseSocial = { cierre: null, meta: null, cumplimiento: null, neutral: false, nota: "" };
+    const movMes = movimientosBaseSocialDelMes(comercial, mes, parametros);
+    const ingresos = movMes.ingresos;
+    const retiros = movMes.retiros;
+    const baseInicio = baseSocialInicioDelMes(comercial, mes, parametros);
+    const mesCorte = mesAnterior(mes) || parametros.baseSocial.mesOrigen;
+    let baseSocial = {
+      cierre: null,
+      meta: null,
+      cumplimiento: null,
+      neutral: false,
+      nota: "",
+      baseInicio: null,
+      ingresos,
+      retiros,
+      etiquetaBase: etiquetaBaseSocialCorte(mesCorte),
+      mesCorte
+    };
     const primerMes = mes === comercial.activoDesde;
     if ((comercial.baseSocialInicial === null || comercial.baseSocialInicial === void 0) && primerMes) {
       puntos.baseSocial = parametros.pesos.baseSocial;
       baseSocial.neutral = true;
       baseSocial.nota = "Neutral: primer mes";
       baseSocial.cumplimiento = 1;
-    } else if (comercial.baseSocialInicial === null || ingresos === null || retiros === null || pasos2 === null) {
+    } else if (comercial.baseSocialInicial === null || baseInicio === null || ingresos === null || retiros === null || pasos2 === null) {
       puntos.baseSocial = null;
       faltantes2.push("base social");
     } else {
-      baseSocial.cierre = Math.round(comercial.baseSocialInicial + ingresos - retiros);
+      baseSocial.baseInicio = baseInicio;
+      baseSocial.cierre = Math.round(baseInicio + Number(ingresos || 0) - Number(retiros || 0));
       const metaMes = metaBaseSocialDelMes(comercial, mes, parametros);
       baseSocial.meta = metaMes.meta;
       baseSocial.metaOrigen = metaMes.origen;
@@ -14530,7 +14590,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     ];
     const cartonesEquipo = equipo.reduce((suma, item) => suma + (Number(item.cartones) || 0), 0);
     const [anio, numero2] = String(mes).split("-").map(Number);
-    const mesSiguiente = `${numero2 === 12 ? anio + 1 : anio}-${String(numero2 === 12 ? 1 : numero2 + 1).padStart(2, "0")}`;
+    const mesSiguiente2 = `${numero2 === 12 ? anio + 1 : anio}-${String(numero2 === 12 ? 1 : numero2 + 1).padStart(2, "0")}`;
     const fin = parametros.transicion?.fin || parametros.transicion?.hasta;
     const ctx = {
       parametros,
@@ -14543,7 +14603,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       anio: info.anio,
       mesNumero: info.numero,
       mes,
-      mesSiguiente,
+      mesSiguiente: mesSiguiente2,
       mesUltimo: fin,
       version: parametros.excel?.version || "",
       ingresoBtl,
@@ -16890,9 +16950,9 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     return `
     <div class="tres-imp">
       ${bloque("5.5 Base social", [
-      ["Base 30 sept", base?.cierre === void 0 ? "Pendiente" : entero(resultado.comercial.baseSocialInicial)],
-      ["Retiros", entero(resultado.comercial.retiros)],
-      ["Ingresos", entero(resultado.comercial.ingresos)],
+      [base?.etiquetaBase || "Base social de apertura", base?.baseInicio === null || base?.baseInicio === void 0 ? "Pendiente" : entero(base.baseInicio)],
+      ["Retiros", base?.retiros === null || base?.retiros === void 0 ? "Pendiente" : entero(base.retiros)],
+      ["Ingresos", base?.ingresos === null || base?.ingresos === void 0 ? "Pendiente" : entero(base.ingresos)],
       ["Cierre", base?.cierre === null || base?.cierre === void 0 ? "Pendiente" : entero(base.cierre)],
       ["Meta", base?.meta === null || base?.meta === void 0 ? "Pendiente" : entero(base.meta)],
       ["Puntos", resultado.puntos.baseSocial === null ? "Pendiente" : decimal2(resultado.puntos.baseSocial, 2)]
@@ -18441,16 +18501,21 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const parametros = obtenerParametros();
     const base = resultado.baseSocial;
     const comercial = resultado.comercial;
-    const formula = base.neutral ? "Neutral: primer mes" : base.cierre === null ? "Pendiente" : `Cierre = base + ingresos − retiros = ${entero(base.cierre)}. Meta = ${entero(base.meta)}. Cumplimiento ${porcentaje2(base.cumplimiento)}. Puntos = peso × mín(cumplimiento; tope) = ${decimal2(resultado.puntos.baseSocial, 2)}${parametros.director?.regla100BaseSocial ? " (regla del 100 %: bajo 100 % → 0)" : " (sin regla del 100 %: suma desde 0 %)"}.`;
+    const mes = mesActual2();
+    const formula = base.neutral ? "Neutral: primer mes" : base.cierre === null ? "Pendiente" : `Cierre = ${escaparHtml(base.etiquetaBase || "base")} + ingresos − retiros = ${entero(base.cierre)}. Meta = ${entero(base.meta)}. Cumplimiento ${porcentaje2(base.cumplimiento)}. Puntos = peso × mín(cumplimiento; tope) = ${decimal2(resultado.puntos.baseSocial, 2)}${parametros.director?.regla100BaseSocial ? " (regla del 100 %: bajo 100 % → 0)" : " (sin regla del 100 %: suma desde 0 %)"}.`;
     const resultadoBase = base.neutral ? "Neutral: primer mes" : `${distintivo(base.cumplimiento, parametros.director?.regla100BaseSocial ? "regla100" : "ventas")} ${barraCumplimiento(base.cumplimiento)}`;
     const cumplimientoTexto = base.cumplimiento === null || base.cumplimiento === void 0 ? "Pendiente" : porcentaje2(base.cumplimiento);
     const puntosTexto = resultado.puntos.baseSocial === null ? "Pendiente" : `${decimal2(resultado.puntos.baseSocial, 2)} de ${parametros.pesos.baseSocial} pts`;
     const resumen = base.neutral ? "Neutral: primer mes" : `${cumplimientoTexto} · ${puntosTexto} · cierre ${base.cierre === null ? "Pendiente" : entero(base.cierre)} / meta ${base.meta === null ? "Pendiente" : entero(base.meta)}`;
+    const entradaMov = (clave6, etiqueta) => {
+      const valor = base?.[clave6];
+      return `<input class="entrada campo-editable" type="number" data-persona="${escaparHtml(resultado.nombre)}" data-campo="${clave6}" data-mes="${escaparHtml(mes)}" aria-label="${escaparHtml(etiqueta)}" value="${escaparHtml(valor ?? "")}">`;
+    };
     const cuerpo = `
     <ul class="lista-concepto">
-      <li><span>Base social 30 sept</span><span>${comercial.baseSocialInicial === null ? "Pendiente" : entero(comercial.baseSocialInicial)}</span></li>
-      <li><span>Retiros</span>${entradaFicha(resultado, "retiros", "Retiros", false, true)}</li>
-      <li><span>Ingresos</span>${entradaFicha(resultado, "ingresos", "Ingresos", false, true)}</li>
+      <li><span>${escaparHtml(base.etiquetaBase || "Base social de apertura")}</span><span>${base.baseInicio === null || base.baseInicio === void 0 ? "Pendiente" : entero(base.baseInicio)}</span></li>
+      <li><span>Retiros</span>${entradaMov("retiros", "Retiros")}</li>
+      <li><span>Ingresos</span>${entradaMov("ingresos", "Ingresos")}</li>
       <li><span>Base social cierre</span><span>${base.cierre === null ? "Pendiente" : entero(base.cierre)}</span></li>
       <li><span>Meta</span><span>${base.meta === null ? "Pendiente" : `${entero(base.meta)}${base.metaOrigen === "manual" ? ' <span class="badge badge--aviso">editada</span>' : base.metaOrigen === "formula" ? ' <span class="badge badge--neutro">fórmula</span>' : ""}`}</span></li>
       <li><span>Resultado</span><span>${resultadoBase}</span></li>
@@ -18461,7 +18526,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       badge: base.neutral ? `<span class="badge badge--neutro">Neutral</span>` : distintivo(base.cumplimiento, "ventas"),
       resumen,
       cuerpo,
-      falta: faltaDato([comercial.retiros, comercial.ingresos])
+      falta: faltaDato([base.retiros, base.ingresos, base.baseInicio])
     });
   }
   function seccionInnovacion(resultado) {
@@ -19026,10 +19091,21 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       campo2.addEventListener("change", () => {
         const persona = obtenerParametros().comerciales.find((item) => item.nombre === campo2.dataset.persona);
         if (!persona) return;
-        if (campo2.dataset.texto || campo2.tagName === "SELECT") persona[campo2.dataset.campo] = campo2.value;
-        else {
+        const clave6 = campo2.dataset.campo;
+        const mesCampo = campo2.dataset.mes;
+        if (mesCampo && (clave6 === "ingresos" || clave6 === "retiros")) {
+          if (!persona.baseSocialMes || typeof persona.baseSocialMes !== "object") persona.baseSocialMes = {};
+          if (!persona.baseSocialMes[mesCampo] || typeof persona.baseSocialMes[mesCampo] !== "object") persona.baseSocialMes[mesCampo] = {};
+          const textoMov = campo2.value.trim();
+          const valorMov = textoMov === "" ? null : Number(textoMov);
+          persona.baseSocialMes[mesCampo][clave6] = valorMov;
+          const origen = obtenerParametros().baseSocial?.mesOrigen || obtenerParametros().periodo?.meses?.[0];
+          if (String(mesCampo) === String(origen)) persona[clave6] = valorMov;
+        } else if (campo2.dataset.texto || campo2.tagName === "SELECT") {
+          persona[clave6] = campo2.value;
+        } else {
           const texto2 = campo2.value.trim();
-          persona[campo2.dataset.campo] = texto2 === "" ? null : Number(texto2);
+          persona[clave6] = texto2 === "" ? null : Number(texto2);
         }
         avisarCambiosSinGuardar();
         setTimeout(pintarVistas, 0);
@@ -19080,7 +19156,8 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (!nodo || nodo === document.body) return "";
     if (nodo.id) return `#${CSS.escape(nodo.id)}`;
     if (nodo.dataset?.campo && nodo.dataset?.persona) {
-      return `input[data-campo="${atributoSelector(nodo.dataset.campo)}"][data-persona="${atributoSelector(nodo.dataset.persona)}"]`;
+      const mesSel = nodo.dataset.mes ? `[data-mes="${atributoSelector(nodo.dataset.mes)}"]` : "";
+      return `input[data-campo="${atributoSelector(nodo.dataset.campo)}"][data-persona="${atributoSelector(nodo.dataset.persona)}"]${mesSel}`;
     }
     if (nodo.dataset?.filtro) {
       const seccionEl = nodo.closest("details.seccion");

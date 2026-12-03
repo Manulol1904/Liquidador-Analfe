@@ -838,9 +838,9 @@ function tablaIndicadoresImpresion(resultado) {
   return `
     <div class="tres-imp">
       ${bloque("5.5 Base social", [
-        ["Base 30 sept", base?.cierre === undefined ? "Pendiente" : entero(resultado.comercial.baseSocialInicial)],
-        ["Retiros", entero(resultado.comercial.retiros)],
-        ["Ingresos", entero(resultado.comercial.ingresos)],
+        [base?.etiquetaBase || "Base social de apertura", base?.baseInicio === null || base?.baseInicio === undefined ? "Pendiente" : entero(base.baseInicio)],
+        ["Retiros", base?.retiros === null || base?.retiros === undefined ? "Pendiente" : entero(base.retiros)],
+        ["Ingresos", base?.ingresos === null || base?.ingresos === undefined ? "Pendiente" : entero(base.ingresos)],
         ["Cierre", base?.cierre === null || base?.cierre === undefined ? "Pendiente" : entero(base.cierre)],
         ["Meta", base?.meta === null || base?.meta === undefined ? "Pendiente" : entero(base.meta)],
         ["Puntos", resultado.puntos.baseSocial === null ? "Pendiente" : decimal(resultado.puntos.baseSocial, 2)],
@@ -2599,22 +2599,27 @@ function seccionBase(resultado) {
   const parametros = obtenerParametros();
   const base = resultado.baseSocial;
   const comercial = resultado.comercial;
+  const mes = mesActual();
   const formula = base.neutral
     ? "Neutral: primer mes"
     : base.cierre === null
       ? "Pendiente"
-      : `Cierre = base + ingresos − retiros = ${entero(base.cierre)}. Meta = ${entero(base.meta)}. Cumplimiento ${porcentaje(base.cumplimiento)}. Puntos = peso × mín(cumplimiento; tope) = ${decimal(resultado.puntos.baseSocial, 2)}${parametros.director?.regla100BaseSocial ? " (regla del 100 %: bajo 100 % → 0)" : " (sin regla del 100 %: suma desde 0 %)"}.`;
+      : `Cierre = ${escaparHtml(base.etiquetaBase || "base")} + ingresos − retiros = ${entero(base.cierre)}. Meta = ${entero(base.meta)}. Cumplimiento ${porcentaje(base.cumplimiento)}. Puntos = peso × mín(cumplimiento; tope) = ${decimal(resultado.puntos.baseSocial, 2)}${parametros.director?.regla100BaseSocial ? " (regla del 100 %: bajo 100 % → 0)" : " (sin regla del 100 %: suma desde 0 %)"}.`;
   const resultadoBase = base.neutral ? "Neutral: primer mes" : `${distintivo(base.cumplimiento, parametros.director?.regla100BaseSocial ? "regla100" : "ventas")} ${barraCumplimiento(base.cumplimiento)}`;
   const cumplimientoTexto = base.cumplimiento === null || base.cumplimiento === undefined ? "Pendiente" : porcentaje(base.cumplimiento);
   const puntosTexto = resultado.puntos.baseSocial === null ? "Pendiente" : `${decimal(resultado.puntos.baseSocial, 2)} de ${parametros.pesos.baseSocial} pts`;
   const resumen = base.neutral
     ? "Neutral: primer mes"
     : `${cumplimientoTexto} · ${puntosTexto} · cierre ${base.cierre === null ? "Pendiente" : entero(base.cierre)} / meta ${base.meta === null ? "Pendiente" : entero(base.meta)}`;
+  const entradaMov = (clave, etiqueta) => {
+    const valor = base?.[clave];
+    return `<input class="entrada campo-editable" type="number" data-persona="${escaparHtml(resultado.nombre)}" data-campo="${clave}" data-mes="${escaparHtml(mes)}" aria-label="${escaparHtml(etiqueta)}" value="${escaparHtml(valor ?? "")}">`;
+  };
   const cuerpo = `
     <ul class="lista-concepto">
-      <li><span>Base social 30 sept</span><span>${comercial.baseSocialInicial === null ? "Pendiente" : entero(comercial.baseSocialInicial)}</span></li>
-      <li><span>Retiros</span>${entradaFicha(resultado, "retiros", "Retiros", false, true)}</li>
-      <li><span>Ingresos</span>${entradaFicha(resultado, "ingresos", "Ingresos", false, true)}</li>
+      <li><span>${escaparHtml(base.etiquetaBase || "Base social de apertura")}</span><span>${base.baseInicio === null || base.baseInicio === undefined ? "Pendiente" : entero(base.baseInicio)}</span></li>
+      <li><span>Retiros</span>${entradaMov("retiros", "Retiros")}</li>
+      <li><span>Ingresos</span>${entradaMov("ingresos", "Ingresos")}</li>
       <li><span>Base social cierre</span><span>${base.cierre === null ? "Pendiente" : entero(base.cierre)}</span></li>
       <li><span>Meta</span><span>${base.meta === null ? "Pendiente" : `${entero(base.meta)}${base.metaOrigen === "manual" ? ' <span class="badge badge--aviso">editada</span>' : base.metaOrigen === "formula" ? ' <span class="badge badge--neutro">fórmula</span>' : ""}`}</span></li>
       <li><span>Resultado</span><span>${resultadoBase}</span></li>
@@ -2625,7 +2630,7 @@ function seccionBase(resultado) {
     badge: base.neutral ? `<span class="badge badge--neutro">Neutral</span>` : distintivo(base.cumplimiento, "ventas"),
     resumen,
     cuerpo,
-    falta: faltaDato([comercial.retiros, comercial.ingresos]),
+    falta: faltaDato([base.retiros, base.ingresos, base.baseInicio]),
   });
 }
 
@@ -3244,10 +3249,21 @@ function pintarDetalle(liquidacion) {
       // El valor se guarda en la persona de parámetros: así sobrevive a armar() y se guarda con Guardar.
       const persona = obtenerParametros().comerciales.find((item) => item.nombre === campo.dataset.persona);
       if (!persona) return;
-      if (campo.dataset.texto || campo.tagName === "SELECT") persona[campo.dataset.campo] = campo.value;
-      else {
+      const clave = campo.dataset.campo;
+      const mesCampo = campo.dataset.mes;
+      if (mesCampo && (clave === "ingresos" || clave === "retiros")) {
+        if (!persona.baseSocialMes || typeof persona.baseSocialMes !== "object") persona.baseSocialMes = {};
+        if (!persona.baseSocialMes[mesCampo] || typeof persona.baseSocialMes[mesCampo] !== "object") persona.baseSocialMes[mesCampo] = {};
+        const textoMov = campo.value.trim();
+        const valorMov = textoMov === "" ? null : Number(textoMov);
+        persona.baseSocialMes[mesCampo][clave] = valorMov;
+        const origen = obtenerParametros().baseSocial?.mesOrigen || obtenerParametros().periodo?.meses?.[0];
+        if (String(mesCampo) === String(origen)) persona[clave] = valorMov;
+      } else if (campo.dataset.texto || campo.tagName === "SELECT") {
+        persona[clave] = campo.value;
+      } else {
         const texto = campo.value.trim();
-        persona[campo.dataset.campo] = texto === "" ? null : Number(texto);
+        persona[clave] = texto === "" ? null : Number(texto);
       }
       avisarCambiosSinGuardar();
       // Se aplaza para que Tab termine de mover el foco al campo siguiente antes de repintar.
@@ -3303,7 +3319,8 @@ function selectorFoco(nodo) {
   if (!nodo || nodo === document.body) return "";
   if (nodo.id) return `#${CSS.escape(nodo.id)}`;
   if (nodo.dataset?.campo && nodo.dataset?.persona) {
-    return `input[data-campo="${atributoSelector(nodo.dataset.campo)}"][data-persona="${atributoSelector(nodo.dataset.persona)}"]`;
+    const mesSel = nodo.dataset.mes ? `[data-mes="${atributoSelector(nodo.dataset.mes)}"]` : "";
+    return `input[data-campo="${atributoSelector(nodo.dataset.campo)}"][data-persona="${atributoSelector(nodo.dataset.persona)}"]${mesSel}`;
   }
   if (nodo.dataset?.filtro) {
     const seccionEl = nodo.closest("details.seccion");

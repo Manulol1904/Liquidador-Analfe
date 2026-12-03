@@ -151,6 +151,68 @@ export function pasosDeBaseSocial(mes, origen) {
   return diferencia + 1;
 }
 
+/** Mes calendario anterior (AAAA-MM). */
+export function mesAnterior(mes) {
+  const [anio, numero] = String(mes || "").split("-").map(Number);
+  if (!anio || !numero) return null;
+  const d = new Date(Date.UTC(anio, numero - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Mes calendario siguiente (AAAA-MM). */
+export function mesSiguiente(mes) {
+  const [anio, numero] = String(mes || "").split("-").map(Number);
+  if (!anio || !numero) return null;
+  const d = new Date(Date.UTC(anio, numero, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+const NOMBRES_MES_BASE = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** Etiqueta del corte a 30 del mes indicado (p. ej. 2026-10 → «Base social a 30 de octubre»). */
+export function etiquetaBaseSocialCorte(mesCorte) {
+  const numero = Number(String(mesCorte || "").split("-")[1]);
+  const nombre = NOMBRES_MES_BASE[numero - 1];
+  if (!nombre) return "Base social de apertura";
+  return `Base social a 30 de ${nombre}`;
+}
+
+/**
+ * Ingresos/retiros del mes.
+ * Compat: en el mes origen (oct) se leen los campos top-level si el mes no trae valor propio.
+ * null = pendiente; undefined en meses posteriores = 0.
+ */
+export function movimientosBaseSocialDelMes(comercial, mes, parametros) {
+  const origen = parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10";
+  const bloque = comercial?.baseSocialMes?.[mes] || {};
+  const leer = (clave) => {
+    if (Object.prototype.hasOwnProperty.call(bloque, clave) && bloque[clave] !== undefined) return bloque[clave];
+    if (String(mes) === String(origen)) return comercial?.[clave] === undefined ? 0 : comercial[clave];
+    return 0;
+  };
+  return { ingresos: leer("ingresos"), retiros: leer("retiros") };
+}
+
+/**
+ * Base de apertura del mes = cierre a 30 del mes anterior.
+ * Octubre (origen): baseSocialInicial (30 sep). Noviembre: cierre de octubre; etc.
+ */
+export function baseSocialInicioDelMes(comercial, mes, parametros) {
+  if (comercial?.baseSocialInicial === null || comercial?.baseSocialInicial === undefined) return null;
+  const origen = parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10";
+  const pasos = pasosDeBaseSocial(mes, origen);
+  if (pasos === null) return null;
+  let base = Number(comercial.baseSocialInicial);
+  let cursor = origen;
+  for (let i = 1; i < pasos; i += 1) {
+    const mov = movimientosBaseSocialDelMes(comercial, cursor, parametros);
+    if (mov.ingresos === null || mov.retiros === null) return null;
+    base = Math.round(base + Number(mov.ingresos || 0) - Number(mov.retiros || 0));
+    cursor = mesSiguiente(cursor);
+    if (!cursor) return null;
+  }
+  return base;
+}
 /** Meta de base social por fórmula: Base 30 sep + pasos × incremento. */
 export function metaBaseSocialCalculada(comercial, mes, parametros) {
   const pasos = pasosDeBaseSocial(mes, parametros?.baseSocial?.mesOrigen || mesesPeriodo(parametros)[0] || "2026-10");
@@ -1035,20 +1097,29 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     : parametros.pesos.ventas * Math.min(ponderado.cumplimiento, tope);
 
   const pasos = pasosDeBaseSocial(mes, parametros.baseSocial.mesOrigen);
-  const ingresos = comercial.ingresos === undefined ? 0 : comercial.ingresos;
-  const retiros = comercial.retiros === undefined ? 0 : comercial.retiros;
-  let baseSocial = { cierre: null, meta: null, cumplimiento: null, neutral: false, nota: "" };
+  const movMes = movimientosBaseSocialDelMes(comercial, mes, parametros);
+  const ingresos = movMes.ingresos;
+  const retiros = movMes.retiros;
+  const baseInicio = baseSocialInicioDelMes(comercial, mes, parametros);
+  const mesCorte = mesAnterior(mes) || parametros.baseSocial.mesOrigen;
+  let baseSocial = {
+    cierre: null, meta: null, cumplimiento: null, neutral: false, nota: "",
+    baseInicio: null, ingresos, retiros,
+    etiquetaBase: etiquetaBaseSocialCorte(mesCorte),
+    mesCorte,
+  };
   const primerMes = mes === comercial.activoDesde;
   if ((comercial.baseSocialInicial === null || comercial.baseSocialInicial === undefined) && primerMes) {
     puntos.baseSocial = parametros.pesos.baseSocial;
     baseSocial.neutral = true;
     baseSocial.nota = "Neutral: primer mes";
     baseSocial.cumplimiento = 1;
-  } else if (comercial.baseSocialInicial === null || ingresos === null || retiros === null || pasos === null) {
+  } else if (comercial.baseSocialInicial === null || baseInicio === null || ingresos === null || retiros === null || pasos === null) {
     puntos.baseSocial = null;
     faltantes.push("base social");
   } else {
-    baseSocial.cierre = Math.round(comercial.baseSocialInicial + ingresos - retiros);
+    baseSocial.baseInicio = baseInicio;
+    baseSocial.cierre = Math.round(baseInicio + Number(ingresos || 0) - Number(retiros || 0));
     const metaMes = metaBaseSocialDelMes(comercial, mes, parametros);
     baseSocial.meta = metaMes.meta;
     baseSocial.metaOrigen = metaMes.origen;
