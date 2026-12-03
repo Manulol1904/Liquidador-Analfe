@@ -20,10 +20,41 @@ export function estadoDeEncabezados() {
 }
 
 /**
- * v16: el HTML de doble clic no trae el equipo (nombres, salarios, metas). Llega en el bloque «equipo»
- * del archivo de encabezados: { director:{nombre,nombreCorto,basico,oportunidad}, btlEventos:[…], comerciales:[…] }.
- * Solo agrega quien falta y llena lo vacío: no pisa lo que ya está en Parámetros. Devuelve cuántos comerciales agregó.
+ * v16: el HTML de doble clic no trae el equipo. Llega en el bloque «equipo» del JSON de encabezados.
+ * Agrega quien falta y, si ya existe, actualiza campos de liquidación que trae el archivo
+ * (activoDesde, metas, nombreFacturacion, etc.) para que el mes del Excel coincida con el equipo.
  */
+function sincronizarComercialDesdeEquipo(existente, item) {
+  if (item.nombreFacturacion) existente.nombreFacturacion = item.nombreFacturacion;
+  if (item.nombreCorto) existente.nombreCorto = item.nombreCorto;
+  if (item.activoDesde) existente.activoDesde = item.activoDesde;
+  if (item.tieneEsquemaAnterior === true || item.tieneEsquemaAnterior === false) {
+    existente.tieneEsquemaAnterior = item.tieneEsquemaAnterior;
+  }
+  if (item.baseSocialInicial !== undefined) existente.baseSocialInicial = item.baseSocialInicial;
+  if (item.cartones !== undefined) existente.cartones = item.cartones;
+  if (item.ingresos !== undefined) existente.ingresos = item.ingresos;
+  if (item.retiros !== undefined) existente.retiros = item.retiros;
+  if (item.btlBolos === true || item.btlBolos === false) existente.btlBolos = item.btlBolos;
+  if (item.btlBolosAnterior === true || item.btlBolosAnterior === false) {
+    existente.btlBolosAnterior = item.btlBolosAnterior;
+  }
+  if (item.metas && typeof item.metas === "object") {
+    existente.metas = existente.metas && typeof existente.metas === "object" ? existente.metas : {};
+    Object.entries(item.metas).forEach(([mes, datos]) => {
+      existente.metas[mes] = { ...(existente.metas[mes] || {}), ...(datos || {}) };
+    });
+  }
+  if (item.anteriorMes && typeof item.anteriorMes === "object") {
+    existente.anteriorMes = existente.anteriorMes && typeof existente.anteriorMes === "object" ? existente.anteriorMes : {};
+    Object.entries(item.anteriorMes).forEach(([mes, datos]) => {
+      existente.anteriorMes[mes] = { ...(existente.anteriorMes[mes] || {}), ...(datos || {}) };
+    });
+  }
+  if (numero(item.basico) !== null) existente.basico = numero(item.basico);
+  if (numero(item.oportunidad) !== null) existente.oportunidad = numero(item.oportunidad);
+}
+
 function aplicarEquipo(p, equipo) {
   let nuevos = 0;
   if (!Array.isArray(p.comerciales)) p.comerciales = [];
@@ -31,11 +62,7 @@ function aplicarEquipo(p, equipo) {
     if (!item?.nombre) continue;
     const existente = p.comerciales.find((c) => clave(c.nombre) === clave(item.nombre));
     if (existente) {
-      // Marcas de liquidación que viven en el equipo (p. ej. BTL Bolos en 5.4).
-      if (item.btlBolos === true) existente.btlBolos = true;
-      else if (item.btlBolos === false) existente.btlBolos = false;
-      if (item.btlBolosAnterior === true) existente.btlBolosAnterior = true;
-      else if (item.btlBolosAnterior === false) existente.btlBolosAnterior = false;
+      sincronizarComercialDesdeEquipo(existente, item);
       continue;
     }
     p.comerciales.push(JSON.parse(JSON.stringify(item)));
