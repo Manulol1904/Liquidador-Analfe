@@ -219,12 +219,37 @@ function asegurarGerencia(parametros) {
   });
 }
 
+/** Si la meta del esquema anterior del mes está vacía, copia la Edu/AT (es la misma meta). */
+function asegurarMetasAnteriorDesdeEduAt(parametros) {
+  const meses = mesesDelPeriodo(parametros);
+  (parametros.comerciales || []).forEach((persona) => {
+    if (!persona || typeof persona !== "object") return;
+    if (!persona.anteriorMes || typeof persona.anteriorMes !== "object") persona.anteriorMes = {};
+    if (!persona.metas || typeof persona.metas !== "object") return;
+    meses.forEach((mes) => {
+      const bloque = persona.anteriorMes[mes] || { meta: null, produccionManual: null };
+      const metaAnt = bloque.meta;
+      const vacia = metaAnt === null || metaAnt === undefined || metaAnt === "" || !(Number(metaAnt) > 0);
+      if (!vacia) {
+        persona.anteriorMes[mes] = bloque;
+        return;
+      }
+      const eduAt = persona.metas?.[mes]?.eduAt;
+      if (eduAt !== null && eduAt !== undefined && eduAt !== "" && Number(eduAt) > 0) {
+        persona.anteriorMes[mes] = { ...bloque, meta: Number(eduAt) };
+      } else {
+        persona.anteriorMes[mes] = bloque;
+      }
+    });
+  });
+}
 function asegurarTodo(parametros) {
   asegurarPeriodo(parametros);
   asegurarDirectorPorMes(parametros);
   asegurarAnterior(parametros);
   asegurarAnticipos(parametros);
   asegurarGerencia(parametros);
+  asegurarMetasAnteriorDesdeEduAt(parametros);
 }
 
 /**
@@ -924,7 +949,7 @@ const GRUPOS_PARAMETROS = [
   { id: "director", titulo: "Director", ayuda: "Datos del director y método para armar el score del equipo." },
   { id: "comerciales", titulo: "Comerciales", ayuda: "Datos por comercial. El documento y el cargo van en la segunda línea de cada nombre." },
   { id: "escenarios", titulo: "Escenarios", ayuda: "Solo para la pestaña «Comparación de escenarios». No cambia la liquidación oficial, las fichas ni los Excel. Se edita después de desbloquear con la clave; el desbloqueo dura hasta recargar la página." },
-  { id: "metas", titulo: "Metas por mes", ayuda: "Congreso de noviembre y diciembre vacío = pendiente. La actividad cultural sale de cartones × valor del cartón. La meta de base social se edita mes a mes; vacío = fórmula Base 30 sep + pasos × incremento." },
+  { id: "metas", titulo: "Metas por mes", ayuda: "Congreso vacío en noviembre/diciembre = no aplica. La meta del esquema anterior es la misma Edu/AT del mes. Cultural = cartones × valor del cartón." },
 ];
 
 let grupoParametros = "reglas";
@@ -1136,7 +1161,7 @@ function htmlFormulario() {
           </table>
         </div>`),
     metas: tarjetaParam("Metas por mes", ["baseSocial.incrementoPorMes", "baseSocial.mesOrigen"], `
-        <p>La actividad cultural del mes ${escaparHtml(p.cultural.mes)} es cartones × valor del cartón. Congreso de noviembre y diciembre vacío = pendiente.</p>
+        <p>La actividad cultural del mes ${escaparHtml(p.cultural.mes)} es cartones × valor del cartón. Congreso vacío en noviembre/diciembre = no aplica. La meta anterior del mes = Edu/AT (si la celda de Política anterior está vacía).</p>
         <div class="segmentos" role="tablist" aria-label="Mes de las metas">
           ${meses.map((mes) => `<button type="button" data-mes-vista="${mes}" class="${mes === mesMetas ? "activa" : ""}">${mesLegible(mes)}</button>`).join("")}
         </div>
@@ -1360,6 +1385,7 @@ export function iniciarFormularioParametros(contenedor) {
       const numero = numeroPesos(campo.value);
       asignarRuta(campo.dataset.ruta, numero === null ? null : Math.round(numero));
     } else asignarRuta(campo.dataset.ruta, numeroFlexible(campo.value));
+    if (/^comerciales\.\d+\.metas\./.test(campo.dataset.ruta || "")) asegurarMetasAnteriorDesdeEduAt(parametrosActuales);
     refrescarCalculados(contenedor);
     marcarCambios(contenedor);
     if (hayCambiosSinGuardar()) avisarCambiosSinGuardar();

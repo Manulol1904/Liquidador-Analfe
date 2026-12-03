@@ -1028,9 +1028,8 @@ export function factorMisionPoliticaNueva(parametros) {
  * filasProduccionDetalle: líneas ASESOR/BASE del libro de Producción (Misión Internacional).
  */
 /**
- * Meta mensual del esquema anterior.
- * Si anteriorMes[mes].meta está vacía, usa metas[mes].eduAt (como en octubre:
- * la meta anterior coincidía con Edu/AT).
+ * Meta mensual del esquema anterior = meta Edu/AT de la política nueva.
+ * Congreso no aplica en nov/dic. Si anteriorMes[mes].meta está vacía, usa metas[mes].eduAt.
  */
 export function metaAnteriorDelMes(comercial, mes) {
   const crudo = comercial?.anteriorMes?.[mes]?.meta;
