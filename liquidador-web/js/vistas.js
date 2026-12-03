@@ -1537,7 +1537,7 @@ function seccionesDirector(liquidacion) {
         <tr><td>Base computable del equipo (suma de cierres)</td><td class="num">${director.puntos.baseCierre == null ? "Pendiente" : entero(director.puntos.baseCierre)}</td><td class="num" rowspan="2">${director.puntos.baseCumplimiento == null ? "Pendiente" : distintivo(director.puntos.baseCumplimiento, parametros.director?.regla100BaseSocial ? "regla100" : "ventas")}</td><td class="num" rowspan="2">${decimal(pesos.baseSocial, 0)}</td><td class="num" rowspan="2"><strong>${pts(director.puntos.baseSocial)}</strong></td></tr>
         <tr><td>Meta del director</td><td class="num">${director.puntos.baseMeta == null ? "Pendiente" : entero(director.puntos.baseMeta)}</td></tr>`)}
       ${verFormula(`Puntos = ${decimal(pesos.baseSocial, 0)} × mín(suma de cierres ÷ meta; ${porcentaje(tope)})${parametros.director?.regla100BaseSocial ? " con regla del 100 % (bajo 100 % → 0)" : " sin regla del 100 % (suma desde 0 %)"}. Meta del director = Parámetros (${director.puntos.baseMeta == null ? "pendiente" : entero(director.puntos.baseMeta)}).`)}
-      <p class="ayuda-campo">Suma de cierres: Parámetros → Director. Meta: suma automática de las metas del mes de cada comercial.</p>
+      <p class="ayuda-campo">Suma de cierres: Parámetros → Director (o suma de cierres del equipo). Meta de base social del director: valor fijo en Parámetros (p. ej. 576), no la suma de metas de comerciales.</p>
       <details class="detalle-equipo"><summary>Cómo se agrega desde el equipo</summary>${tablaPuntos(filasBase)}</details>`)}`;
 
   // 5.6

@@ -65,10 +65,13 @@ function asegurarDirectorPorMes(parametros) {
   // Regla del 100 % en base social: retirada. Siempre suma desde 0 % (configs viejas con Sí quedan en No).
   parametros.director.regla100BaseSocial = false;
   if (!parametros.director.porMes || typeof parametros.director.porMes !== "object") parametros.director.porMes = {};
+  // Meta de base social del director (p. ej. 576) aplica en todos los meses del periodo,
+  // no solo en el primero: si no, nov/dic quedan en Pendiente sin score.
+  const metaBase = parametros.director.metaBaseSocialEquipo ?? null;
   meses.forEach((mes, indice) => {
     const actual = parametros.director.porMes[mes] || {};
     parametros.director.porMes[mes] = {
-      metaBaseSocial: actual.metaBaseSocial ?? (indice === 0 ? parametros.director.metaBaseSocialEquipo ?? null : null),
+      metaBaseSocial: actual.metaBaseSocial ?? metaBase,
       cierreBaseSocial: actual.cierreBaseSocial ?? (indice === 0 ? parametros.director.baseSocialCierreEquipo ?? null : null),
       metaEduAt: actual.metaEduAt ?? (indice === 0 ? parametros.director.metaEduAtEquipo ?? null : null),
       metaMisionReferencia: actual.metaMisionReferencia ?? (indice === 0 ? parametros.director.metaMisionEquipo ?? null : null),

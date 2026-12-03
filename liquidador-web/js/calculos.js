@@ -1581,6 +1581,7 @@ export function metodosDirector(resultados, parametros, mes, extras = {}) {
   // Meta Edu/AT y misión del director = suma de metas de comerciales del mes seleccionado.
   const datosMesDirector = directorMes(parametros, mes);
   const metas = {
+    // Meta Edu/AT del director = suma de metas de quienes liquidan el mes (Diana no entra en oct).
     eduAt: resultados.every((item) => item.metas.eduAt !== null && item.metas.eduAt !== undefined)
       ? resultados.reduce((s, item) => s + (Number(item.metas.eduAt) || 0), 0)
       : null,

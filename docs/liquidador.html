@@ -5573,10 +5573,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (!parametros.director || typeof parametros.director !== "object") parametros.director = {};
     parametros.director.regla100BaseSocial = false;
     if (!parametros.director.porMes || typeof parametros.director.porMes !== "object") parametros.director.porMes = {};
+    const metaBase = parametros.director.metaBaseSocialEquipo ?? null;
     meses.forEach((mes, indice) => {
       const actual = parametros.director.porMes[mes] || {};
       parametros.director.porMes[mes] = {
-        metaBaseSocial: actual.metaBaseSocial ?? (indice === 0 ? parametros.director.metaBaseSocialEquipo ?? null : null),
+        metaBaseSocial: actual.metaBaseSocial ?? metaBase,
         cierreBaseSocial: actual.cierreBaseSocial ?? (indice === 0 ? parametros.director.baseSocialCierreEquipo ?? null : null),
         metaEduAt: actual.metaEduAt ?? (indice === 0 ? parametros.director.metaEduAtEquipo ?? null : null),
         metaMisionReferencia: actual.metaMisionReferencia ?? (indice === 0 ? parametros.director.metaMisionEquipo ?? null : null)
@@ -10890,6 +10891,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
     const datosMesDirector = directorMes(parametros, mes);
     const metas = {
+      // Meta Edu/AT del director = suma de metas de quienes liquidan el mes (Diana no entra en oct).
       eduAt: resultados.every((item) => item.metas.eduAt !== null && item.metas.eduAt !== void 0) ? resultados.reduce((s, item) => s + (Number(item.metas.eduAt) || 0), 0) : null,
       mision: resultados.every((item) => item.metas.mision !== null && item.metas.mision !== void 0) ? resultados.reduce((s, item) => s + (Number(item.metas.mision) || 0), 0) : null,
       congreso: !congresoAplicaEnMes(mes, parametros) ? 0 : resultados.every((item) => item.metas.congreso !== null) ? resultados.reduce((s, item) => s + (item.metas.congreso || 0), 0) : null,
@@ -17992,7 +17994,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
         <tr><td>Base computable del equipo (suma de cierres)</td><td class="num">${director.puntos.baseCierre == null ? "Pendiente" : entero(director.puntos.baseCierre)}</td><td class="num" rowspan="2">${director.puntos.baseCumplimiento == null ? "Pendiente" : distintivo(director.puntos.baseCumplimiento, parametros.director?.regla100BaseSocial ? "regla100" : "ventas")}</td><td class="num" rowspan="2">${decimal2(pesos6.baseSocial, 0)}</td><td class="num" rowspan="2"><strong>${pts(director.puntos.baseSocial)}</strong></td></tr>
         <tr><td>Meta del director</td><td class="num">${director.puntos.baseMeta == null ? "Pendiente" : entero(director.puntos.baseMeta)}</td></tr>`)}
       ${verFormula(`Puntos = ${decimal2(pesos6.baseSocial, 0)} × mín(suma de cierres ÷ meta; ${porcentaje2(tope)})${parametros.director?.regla100BaseSocial ? " con regla del 100 % (bajo 100 % → 0)" : " sin regla del 100 % (suma desde 0 %)"}. Meta del director = Parámetros (${director.puntos.baseMeta == null ? "pendiente" : entero(director.puntos.baseMeta)}).`)}
-      <p class="ayuda-campo">Suma de cierres: Parámetros → Director. Meta: suma automática de las metas del mes de cada comercial.</p>
+      <p class="ayuda-campo">Suma de cierres: Parámetros → Director (o suma de cierres del equipo). Meta de base social del director: valor fijo en Parámetros (p. ej. 576), no la suma de metas de comerciales.</p>
       <details class="detalle-equipo"><summary>Cómo se agrega desde el equipo</summary>${tablaPuntos(filasBase)}</details>`)}`;
     const serMedidos = equipo.filter((item) => !item.neutrales.serfiscal);
     const innMedidos = equipo.filter((item) => !item.neutrales.innovacion);
