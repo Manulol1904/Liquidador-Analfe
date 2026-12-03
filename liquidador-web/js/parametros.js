@@ -329,10 +329,11 @@ export const PARAMETROS_INICIALES = {
     meta: 5_000_000,
     /** Meta de BTL Bolos del director en 5.4 (fija). */
     metaDirector: 15_000_000,
+    /** Textos en SERVICIO/CUENTA/subgrupo del Excel para reconocer Bolos/Encuentros. */
     marcasCuenta: ["bolos", "27209528", "encuentros deportivos"],
-    /** Lista opcional; vacía = comerciales con btlBolos: true (equipo/encabezados). */
+    /** Lista opcional de asesores con meta aunque venta sea 0. Vacío = solo si el Excel trae Bolos. */
     comerciales: [],
-    /** Vacío = atribuye al asesor de la fila (no hardcodear a un comercial). */
+    /** Vacío siempre: Bolos van al asesor de la fila. */
     asignacionCuenta: [],
   },
   productos: [

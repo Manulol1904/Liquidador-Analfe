@@ -5806,10 +5806,11 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       meta: 5e6,
       /** Meta de BTL Bolos del director en 5.4 (fija). */
       metaDirector: 15e6,
+      /** Textos en SERVICIO/CUENTA/subgrupo del Excel para reconocer Bolos/Encuentros. */
       marcasCuenta: ["bolos", "27209528", "encuentros deportivos"],
-      /** Lista opcional; vacía = comerciales con btlBolos: true (equipo/encabezados). */
+      /** Lista opcional de asesores con meta aunque venta sea 0. Vacío = solo si el Excel trae Bolos. */
       comerciales: [],
-      /** Vacío = atribuye al asesor de la fila (no hardcodear a un comercial). */
+      /** Vacío siempre: Bolos van al asesor de la fila. */
       asignacionCuenta: []
     },
     productos: [
@@ -10259,28 +10260,17 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     if (mapeado) return coincideResponsableNombre(mapeado, comercial);
     return mismaPersona(fila3.asesor, comercial);
   }
-  function legacyConMetaBtlBolos(comercial, parametros) {
+  function comercialConMetaBtlBolos(comercial, parametros, ventaBolos = 0) {
+    if (Number(ventaBolos) > 0) return true;
     if (comercial?.btlBolos === true) return true;
     const lista = (parametros?.btlBolos?.comerciales || []).filter(Boolean);
     return lista.some((nombre) => coincideResponsableNombre(nombre, comercial));
   }
-  function comercialConMetaBtlBolos(comercial, parametros) {
-    const asignaciones = Array.isArray(parametros?.btlBolos?.asignacionCuenta) ? parametros.btlBolos.asignacionCuenta : [];
-    if (asignaciones.some((item) => coincideResponsableNombre(item?.responsable, comercial))) return true;
-    if (!legacyConMetaBtlBolos(comercial, parametros)) return false;
-    const marcasCfg = Array.isArray(parametros?.btlBolos?.marcasCuenta) && parametros.btlBolos.marcasCuenta.length ? parametros.btlBolos.marcasCuenta.map(texto) : ["bolos", "27209528"];
-    const hayAsignacionSobreMarcas = asignaciones.some((item) => {
-      const marcas = Array.isArray(item?.marcas) ? item.marcas.map(texto) : [];
-      return marcas.some((marca) => marcasCfg.some((mc) => mc.includes(marca) || marca.includes(mc)));
-    });
-    if (hayAsignacionSobreMarcas) return false;
-    return true;
-  }
-  function metaBtlBolosDelMes(comercial, mes, parametros) {
+  function metaBtlBolosDelMes(comercial, mes, parametros, ventaBolos = 0) {
     const cfg = parametros?.btlBolos;
     if (!cfg || cfg.activo === false) return 0;
     if (cfg.mes && String(cfg.mes) !== String(mes || "")) return 0;
-    if (!comercialConMetaBtlBolos(comercial, parametros)) return 0;
+    if (!comercialConMetaBtlBolos(comercial, parametros, ventaBolos)) return 0;
     const meta = Number(cfg.meta);
     return Number.isFinite(meta) && meta > 0 ? meta : 0;
   }
@@ -10416,17 +10406,9 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     ventas.eduAt = eduReconocida;
     const bolosProd = produccionBtlBolos(filas, comercial, mes, parametros);
     ventas.btlBolos = bolosProd.produccion;
-    if (bolosProd.produccion > 0) comercial.btlBolos = true;
     if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
     const metas = metasDelMes(comercial, mes, parametros);
-    if (!(Number(metas.btlBolos) > 0) && bolosProd.produccion > 0) {
-      const metaBolos = Number(parametros?.btlBolos?.meta);
-      if (parametros?.btlBolos?.activo !== false && Number.isFinite(metaBolos) && metaBolos > 0) {
-        if (!parametros.btlBolos.mes || String(parametros.btlBolos.mes) === String(mes || "")) {
-          metas.btlBolos = metaBolos;
-        }
-      }
-    }
+    metas.btlBolos = metaBtlBolosDelMes(comercial, mes, parametros, bolosProd.produccion);
     const ponderado = cumplimientoVentas(ventas, metas, parametros.topeCongreso, parametros.topeProducto);
     const faltantes2 = [...ponderado.faltantes];
     const tope = parametros.topeIndicador;

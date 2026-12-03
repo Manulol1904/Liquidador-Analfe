@@ -285,7 +285,7 @@ export function esCuentaAnticipo(cuenta, parametros) {
  * politica: "anterior" | "nueva". Default incluir (comportamiento histórico).
  * Filas que no son anticipo siempre pasan.
  * BTL Bolos en esquema anterior no los corta el selector genérico: entran por la
- * excepción Bolos (btlBolosAnterior / mapa cuenta→responsable).
+ * excepción Bolos (asesor del Excel).
  */
 export function cuentaFilaAnticipo(fila, parametros, politica) {
   if (!esCuentaAnticipo(fila?.cuenta, parametros)) return true;
@@ -415,7 +415,7 @@ export function cuentaEnProduccionAnterior(fila, parametros, comercial = null) {
 /**
  * Producción del esquema anterior (comisión por tramos).
  * Suma BASE CANCELADA de la hoja elegida (sin Misión/BTL genérico/cultural/Jornada) + Misión (CANTIDAD × valorFacturaAnterior).
- * BTL Bolos entra solo si comercial.btlBolosAnterior. Jornada Analfista no entra aquí.
+ * BTL Bolos/Encuentros del asesor Excel suman a su producción anterior.
  * Estado de facturas: anterior.facturasEstado. Cultural no entra.
  */
 /** Bolos/Encuentros pueden venir en la hoja BTL complementaria (elegida=false). */
@@ -430,6 +430,7 @@ export function produccionAnterior(filas, comercial, mes, parametros) {
     if (!cuentaEstadoFacturaAnterior(fila, parametros)) return false;
     if (!(fila.fecha instanceof Date) || !fechaEnMes(fila.fecha, mes)) return false;
     if (!cuentaEnProduccionAnterior(fila, parametros, comercial)) return false;
+    // Bolos/Encuentros: siempre al asesor de la fila (producción leída del Excel).
     if (esBtlBolos(fila, parametros)) return atribuirBtlBolosA(fila, comercial, parametros);
     return mismaPersona(fila.asesor, comercial);
   });
@@ -850,13 +851,13 @@ function coincideResponsableNombre(responsable, comercial) {
     .map((n) => texto(n))
     .filter(Boolean);
   if (candidatos.some((c) => c === r)) return true;
-  // «Tatiana» debe coincidir con «Tatiana Acuña» (nombre corto / primer token).
+  // Nombre corto / primer token («Ana» ↔ «Ana Pérez»).
   const token = (s) => String(s || "").split(/\s+/)[0] || "";
   return candidatos.some((c) => token(c) === r || token(r) === token(c) || c.startsWith(`${r} `) || r.startsWith(`${c} `));
 }
 
 /**
- * Responsable configurado para la cuenta Bolos (mapa asignacionCuenta).
+ * Mapa opcional cuenta→responsable (vacío = no se usa).
  * Si no hay mapa que aplique, null → se usa el asesor de la fila.
  */
 export function responsableBtlBolos(fila, parametros) {
@@ -871,7 +872,7 @@ export function responsableBtlBolos(fila, parametros) {
   return null;
 }
 
-/** ¿La fila Bolos cuenta para este comercial? (mapa cuenta→responsable o asesor). */
+/** Bolos/Encuentros de la fila → comercial del asesor Excel (sin hardcodear personas). */
 export function atribuirBtlBolosA(fila, comercial, parametros) {
   if (!esBtlBolos(fila, parametros) || !comercial) return false;
   const mapeado = responsableBtlBolos(fila, parametros);
@@ -879,48 +880,34 @@ export function atribuirBtlBolosA(fila, comercial, parametros) {
   return mismaPersona(fila.asesor, comercial);
 }
 
-function legacyConMetaBtlBolos(comercial, parametros) {
+/**
+ * ¿Tiene meta de Bolos en 5.4?
+ * - Marca/lista opcional en parámetros o equipo, o
+ * - ventaBolos > 0 leída del Excel para ese asesor.
+ */
+export function comercialConMetaBtlBolos(comercial, parametros, ventaBolos = 0) {
+  if (Number(ventaBolos) > 0) return true;
   if (comercial?.btlBolos === true) return true;
   const lista = (parametros?.btlBolos?.comerciales || []).filter(Boolean);
   return lista.some((nombre) => coincideResponsableNombre(nombre, comercial));
 }
 
-/** ¿Este comercial tiene meta de BTL Bolos en el mes? (asignación por cuenta o marca legacy). */
-export function comercialConMetaBtlBolos(comercial, parametros) {
-  const asignaciones = Array.isArray(parametros?.btlBolos?.asignacionCuenta) ? parametros.btlBolos.asignacionCuenta : [];
-  if (asignaciones.some((item) => coincideResponsableNombre(item?.responsable, comercial))) return true;
-
-  if (!legacyConMetaBtlBolos(comercial, parametros)) return false;
-
-  // Si las marcas de Bolos del parámetro están cubiertas por una asignación a otro,
-  // el legacy no recibe meta (p. ej. Hernando con btlBolos y 27209528 → Tatiana).
-  const marcasCfg = Array.isArray(parametros?.btlBolos?.marcasCuenta) && parametros.btlBolos.marcasCuenta.length
-    ? parametros.btlBolos.marcasCuenta.map(texto)
-    : ["bolos", "27209528"];
-  const hayAsignacionSobreMarcas = asignaciones.some((item) => {
-    const marcas = Array.isArray(item?.marcas) ? item.marcas.map(texto) : [];
-    return marcas.some((marca) => marcasCfg.some((mc) => mc.includes(marca) || marca.includes(mc)));
-  });
-  if (hayAsignacionSobreMarcas) return false;
-  return true;
-}
-
 /**
- * Meta fija de BTL Bolos en 5.4 (p. ej. $5.000.000), aunque la venta sea 0.
+ * Meta de BTL Bolos en 5.4 (parámetro, p. ej. $5.000.000).
+ * Si el Excel ya le atribuyó Bolos al asesor, aplica aunque no tenga marca en equipo.
  */
-export function metaBtlBolosDelMes(comercial, mes, parametros) {
+export function metaBtlBolosDelMes(comercial, mes, parametros, ventaBolos = 0) {
   const cfg = parametros?.btlBolos;
   if (!cfg || cfg.activo === false) return 0;
   if (cfg.mes && String(cfg.mes) !== String(mes || "")) return 0;
-  if (!comercialConMetaBtlBolos(comercial, parametros)) return 0;
+  if (!comercialConMetaBtlBolos(comercial, parametros, ventaBolos)) return 0;
   const meta = Number(cfg.meta);
   return Number.isFinite(meta) && meta > 0 ? meta : 0;
 }
 
 /**
- * BTL Bolos en 5.4: suma de BASE de Producción/Facturación (CANCELADA del mes).
- * La meta es aparte (metaBtlBolosDelMes). No pasa por 5.11.5.
- * Atribución al asesor Excel (mapa asignacionCuenta solo si está configurado).
+ * BTL Bolos en 5.4: BASE CANCELADA del Excel del asesor.
+ * Atribución = columna ASESOR (sin hardcodear comerciales).
  */
 export function produccionBtlBolos(filas, comercial, mes, parametros) {
   const cfg = parametros?.btlBolos;
@@ -1101,23 +1088,14 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     ventas.mision = 0;
   }
   ventas.eduAt = eduReconocida;
-  // BTL Bolos: venta = BASE CANCELADA del Excel; meta fija (p. ej. $5M) aunque venta sea 0.
+  // BTL Bolos: venta = BASE del Excel del asesor; meta del parámetro si hay venta (o marca).
   const bolosProd = produccionBtlBolos(filas, comercial, mes, parametros);
   ventas.btlBolos = bolosProd.produccion;
-  // Si el Excel le atribuyó Bolos/Encuentros, participa del esquema (meta 5M + anterior).
-  if (bolosProd.produccion > 0) comercial.btlBolos = true;
   // Congreso solo mayo–julio: fuera de temporada no entra a 5.4.
   if (!congresoAplicaEnMes(mes, parametros)) ventas.congreso = 0;
 
   const metas = metasDelMes(comercial, mes, parametros);
-  if (!(Number(metas.btlBolos) > 0) && bolosProd.produccion > 0) {
-    const metaBolos = Number(parametros?.btlBolos?.meta);
-    if (parametros?.btlBolos?.activo !== false && Number.isFinite(metaBolos) && metaBolos > 0) {
-      if (!parametros.btlBolos.mes || String(parametros.btlBolos.mes) === String(mes || "")) {
-        metas.btlBolos = metaBolos;
-      }
-    }
-  }
+  metas.btlBolos = metaBtlBolosDelMes(comercial, mes, parametros, bolosProd.produccion);
   const ponderado = cumplimientoVentas(ventas, metas, parametros.topeCongreso, parametros.topeProducto);
   const faltantes = [...ponderado.faltantes];
   const tope = parametros.topeIndicador;
