@@ -1027,6 +1027,18 @@ export function factorMisionPoliticaNueva(parametros) {
  * Devuelve score, pagos y la lista de datos que faltan. No inventa el margen.
  * filasProduccionDetalle: líneas ASESOR/BASE del libro de Producción (Misión Internacional).
  */
+/**
+ * Meta mensual del esquema anterior.
+ * Si anteriorMes[mes].meta está vacía, usa metas[mes].eduAt (como en octubre:
+ * la meta anterior coincidía con Edu/AT).
+ */
+export function metaAnteriorDelMes(comercial, mes) {
+  const crudo = comercial?.anteriorMes?.[mes]?.meta;
+  if (crudo !== null && crudo !== undefined && crudo !== "" && Number(crudo) > 0) return Number(crudo);
+  const eduAt = comercial?.metas?.[mes]?.eduAt;
+  if (eduAt !== null && eduAt !== undefined && eduAt !== "" && Number(eduAt) > 0) return Number(eduAt);
+  return null;
+}
 export function liquidarComercial(comercial, filas, mes, parametros, margenesEvento, facturaAEvento, eventos, filasProduccionDetalle = []) {
   const avisos = [];
   const margenes = margenesEvento || new Map();
@@ -1168,7 +1180,7 @@ export function liquidarComercial(comercial, filas, mes, parametros, margenesEve
     // Cumplimiento y comisión: mismo total CANCELADA + Misión (incluye anticipos).
     const produccionUsada = manual ? Number(manualValor) : produccionMes.produccion;
     const produccionComision = produccionUsada;
-    const meta = delMes.meta === undefined ? null : delMes.meta;
+    const meta = metaAnteriorDelMes(comercial, mes);
     const calculo = comisionAnteriorTramos(meta, produccionUsada, reglas, produccionComision);
     pagoAnterior = calculo.comision;
     anteriorTramos = {

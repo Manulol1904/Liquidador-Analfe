@@ -1092,7 +1092,7 @@ function htmlFormulario() {
               ${meses.map((mes) => `<td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.meta`, personaActual.anteriorMes?.[mes]?.meta, `Meta ${mes} de ${personaActual.nombre}`)}</td><td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.produccionManual`, personaActual.anteriorMes?.[mes]?.produccionManual, `Producción manual ${mes} de ${personaActual.nombre}`)}</td>`).join("")}
             </tr>`).join("")}</tbody>
           </table>
-        </div>`, "La meta mensual es por comercial. Si escribes una producción manual, reemplaza la del archivo."),
+        </div>`, "La meta mensual es por comercial. Si la celda está vacía, se usa la meta Edu/AT de ese mes (Metas por mes). Producción manual reemplaza la del archivo."),
     director: tarjetaParam("Director comercial", [
       "director.basico", "director.oportunidad", "director.metodo", "director.regla100",
       "director.ajusteValor", "director.ajusteMes", "director.ajusteNota",

@@ -6479,7 +6479,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
               ${meses.map((mes) => `<td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.meta`, personaActual.anteriorMes?.[mes]?.meta, `Meta ${mes} de ${personaActual.nombre}`)}</td><td>${campoPesos(`comerciales.${indice}.anteriorMes.${mes}.produccionManual`, personaActual.anteriorMes?.[mes]?.produccionManual, `Producción manual ${mes} de ${personaActual.nombre}`)}</td>`).join("")}
             </tr>`).join("")}</tbody>
           </table>
-        </div>`, "La meta mensual es por comercial. Si escribes una producción manual, reemplaza la del archivo."),
+        </div>`, "La meta mensual es por comercial. Si la celda está vacía, se usa la meta Edu/AT de ese mes (Metas por mes). Producción manual reemplaza la del archivo."),
       director: tarjetaParam("Director comercial", [
         "director.basico",
         "director.oportunidad",
@@ -10056,6 +10056,13 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
     const factor = Number(crudo);
     return Number.isFinite(factor) && factor >= 0 ? factor : 1;
   }
+  function metaAnteriorDelMes(comercial, mes) {
+    const crudo = comercial?.anteriorMes?.[mes]?.meta;
+    if (crudo !== null && crudo !== void 0 && crudo !== "" && Number(crudo) > 0) return Number(crudo);
+    const eduAt = comercial?.metas?.[mes]?.eduAt;
+    if (eduAt !== null && eduAt !== void 0 && eduAt !== "" && Number(eduAt) > 0) return Number(eduAt);
+    return null;
+  }
   function liquidarComercial(comercial, filas, mes, parametros, margenesEvento, facturaAEvento, eventos2, filasProduccionDetalle = []) {
     const avisos = [];
     const margenes = margenesEvento || /* @__PURE__ */ new Map();
@@ -10178,7 +10185,7 @@ window.ANALFE_EMPAQUETADO = "2026-12-03";
       const manual = manualValor !== null && manualValor !== void 0 && manualValor !== "" && Number.isFinite(Number(manualValor));
       const produccionUsada = manual ? Number(manualValor) : produccionMes.produccion;
       const produccionComision = produccionUsada;
-      const meta = delMes.meta === void 0 ? null : delMes.meta;
+      const meta = metaAnteriorDelMes(comercial, mes);
       const calculo = comisionAnteriorTramos(meta, produccionUsada, reglas, produccionComision);
       pagoAnterior = calculo.comision;
       anteriorTramos = {
