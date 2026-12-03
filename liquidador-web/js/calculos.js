@@ -250,6 +250,8 @@ export function cuentaEstadoFacturaAnterior(fila, parametros) {
   if (parametros?.anterior?.facturasEstado === "todas") {
     return !esAnulada(fila);
   }
+  // Anticipos Bolos (27209528) a menudo vienen sin CANCELADA; igual entran al esquema anterior.
+  if (esBtlBolos(fila, parametros)) return !esAnulada(fila);
   return esCancelada(fila, parametros);
 }
 

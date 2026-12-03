@@ -183,23 +183,11 @@ function asegurarGerencia(parametros) {
         }
       }
     }
-    if (!Array.isArray(parametros.btlBolos.asignacionCuenta)) {
-      parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta || []);
-    } else if (!parametros.btlBolos.asignacionCuenta.length && (base.btlBolos.asignacionCuenta || []).length) {
+    // Mapa cuenta→responsable es de código (no hay UI); siempre alinea al base.
+    if ((base.btlBolos.asignacionCuenta || []).length) {
       parametros.btlBolos.asignacionCuenta = clonar(base.btlBolos.asignacionCuenta);
-    } else {
-      // Amplía marcas de cada asignación con las del base (p. ej. «encuentros»).
-      (base.btlBolos.asignacionCuenta || []).forEach((baseItem) => {
-        const actual = parametros.btlBolos.asignacionCuenta.find((a) => String(a?.responsable || "").toLowerCase() === String(baseItem?.responsable || "").toLowerCase());
-        if (!actual) {
-          parametros.btlBolos.asignacionCuenta.push(clonar(baseItem));
-          return;
-        }
-        const marcas = new Set((actual.marcas || []).map((m) => String(m || "").toLowerCase()));
-        for (const m of baseItem.marcas || []) {
-          if (!marcas.has(String(m || "").toLowerCase())) actual.marcas.push(m);
-        }
-      });
+    } else if (!Array.isArray(parametros.btlBolos.asignacionCuenta)) {
+      parametros.btlBolos.asignacionCuenta = [];
     }
     if (!Number.isFinite(Number(parametros.btlBolos.meta)) || Number(parametros.btlBolos.meta) <= 0) {
       parametros.btlBolos.meta = base.btlBolos.meta;

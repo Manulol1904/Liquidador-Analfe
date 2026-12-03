@@ -233,5 +233,25 @@ describe("BTL Bolos en 5.4 y anterior", () => {
     assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-H"));
     assert.ok(ant.lineas.some((f) => f.factura === "BOLOS-T"));
   });
+
+  it("Tatiana: Bolos Facturación suman aunque estado sea NO CANCELADA o vacío", () => {
+    const p = structuredClone(PARAMETROS_INICIALES);
+    p.anticipos.politicaAnterior = "excluir";
+    const tatiana = comercialBog("Tatiana Acuña", {
+      nombreFacturacion: "Tatiana Acuña",
+      nombreCorto: "Tatiana",
+      btlBolos: true,
+      btlBolosAnterior: true,
+    });
+    const filas = [
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "Educación", cuenta: "41601103", base: 35_549_090, fecha: fecha(10), estado: ESTADO, factura: "E1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "BTL", subgrupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 1_050_000, fecha: fecha(20), estado: "NO CANCELADA", factura: "BOLOS-1" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "BTL", subgrupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 6_300_000, fecha: fecha(22), estado: "", factura: "BOLOS-2" },
+      { elegida: true, hoja: "Facturacion ", asesor: "Tatiana Acuña", grupo: "BTL", subgrupo: "BTL", cuenta: "27209528 Ant. Eventos Deportivos Bolos", base: 1_050_000, fecha: fecha(28), estado: null, factura: "BOLOS-3" },
+    ];
+    const ant = produccionAnterior(filas, tatiana, MES, p);
+    assert.equal(ant.produccionBase, 43_949_090);
+    assert.equal(ant.lineas.length, 4);
+  });
 });
 
