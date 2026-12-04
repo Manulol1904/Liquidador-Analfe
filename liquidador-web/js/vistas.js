@@ -18,6 +18,7 @@ import { filaTransicion, tablaTransicion } from "./transicion_vista.js";
 import { clasificarPago } from "./control_pago.js";
 import { estaDesbloqueado } from "./candado.js";
 import { claseBadgeEstado, etiquetaEstado, revisionDelMes } from "./revision.js";
+import { htmlReporteCvComercial, htmlReporteCvDirector, nombreArchivoReporte } from "./reporte_cv.js";
 import { avisarCambiosSinGuardar, avisoBreve, escaparHtml, formatoMiles, nombreEsquema, nombreVisible, numeroPesos, plural, porcentaje as porcentajeTexto } from "./utilidades.js";
 
 const condicionesEvento = new Map();
@@ -991,66 +992,12 @@ function detalleFacturasImpresion(resultado) {
     </section>`;
 }
 
-function fichaImpresion(resultado) {
-  const comercial = resultado.comercial;
-  const { imr, maximo, perfil } = cifrasPersona(comercial);
-  const transicion = obtenerParametros().transicion || {};
-  const pie = `Simulación. No es un pago oficial · ${escaparHtml(resultado.nombre)} · ${escaparHtml(mesTitulo(mesActual()))}`;
-  const { grupos, claves } = gruposFacturas(resultado);
-  const resumen = claves.map((uso) => {
-    const items = grupos.get(uso);
-    const base = items.reduce((total, fila) => total + (Number(fila.base) || 0), 0);
-    const reconocida = items.reduce((total, fila) => total + (Number(fila.ventaReconocida) || 0), 0);
-    return `<tr><td>${escaparHtml(uso)}</td><td class="num">${items.length}</td><td class="dinero">${moneda(base)}</td><td class="dinero">${textoGrupo(uso, reconocida)}</td></tr>`;
-  }).join("");
-  const totales = resultado.totalesFacturas || { base: 0, reconocida: 0 };
-  const encabezado = encabezadoDe(comercial);
-  const meta = [encabezado.cargo || "Comercial", encabezado.documento, mesTitulo(mesActual())].filter(Boolean).join(" · ");
-  const ordenMargenes = [...(resultado.margenesEventos || [])].sort((a, b) => (Number(b.ingreso) || 0) - (Number(a.ingreso) || 0));
-  const visiblesMargenes = ordenMargenes.length > 12 ? ordenMargenes.slice(0, 12) : ordenMargenes;
-  const ocultosMargenes = ordenMargenes.length - visiblesMargenes.length;
-  const margenes = visiblesMargenes.map((item) => `<tr><td>${escaparHtml(item.numero)}</td><td><span class="evento-recorte">${escaparHtml(item.evento)}</span></td><td class="num">${(item.facturas || []).length}</td><td class="dinero">${moneda(item.ingreso)}</td><td class="dinero">${moneda(item.costoTotal)}</td><td class="num">${item.margen === null ? "" : porcentaje(item.margen)}</td><td>${escaparHtml(item.banda || "")}</td></tr>`).join("");
-  const filaMargenesMas = ocultosMargenes > 0 ? `<tr><td colspan="7">y ${ocultosMargenes} eventos más (ver pantalla)</td></tr>` : "";
-  const basico = comercial.basico;
-  const conTransicion = basico === null || resultado.transicion.pagada === null ? null : basico + resultado.transicion.pagada;
-  const avisos = avisosParaFicha(resultado.avisos);
-  const bloque = (titulo, cuerpo, clase = "") => `<section class="bloque-imp${clase ? ` ${clase}` : ""}"><h2 class="bloque-imp__titulo">${titulo}</h2>${cuerpo}</section>`;
-  return `
-    <div class="ficha-impresion">
-      <header class="cabecera-imp">
-        <div class="cabecera-imp__quien">
-          <p class="cabecera-imp__nombre">${escaparHtml(resultado.nombre)}</p>
-          <p class="cabecera-imp__meta">${escaparHtml(meta)}</p>
-        </div>
-        <div class="cabecera-imp__aviso">
-          <strong>Reporte</strong>
-        </div>
-      </header>
-      ${perfilCompensacion({ basico: comercial.basico, oportunidad: comercial.oportunidad, imr, maximo, esquema: resultado.transicion.esquema, conTransicion, imprimir: true, perfil })}
-      ${tarjetasPagoImpresion(resultado)}
-      <p class="imp-nota">Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
-      ${bloque("5.8 Resultado", `${tabla58(resultado, false)}${curvaImpresion(resultado)}`, "bloque-imp--58")}
-      ${bloque(`5.4 Ventas rentables y recaudadas ${marcaVentas(resultado)}`, cuerpoVentas(resultado, true), "bloque-imp--54")}
-      ${tablaIndicadoresImpresion(resultado)}
-      ${bloque("5.11.5 Bonificación BTL", btlImpresion(resultado), "bloque-imp--btl")}
-      <div class="dos-imp">
-        ${bloque("1. Política anterior", bloquePoliticaAnterior(resultado))}
-        ${bloque(`3. Comparativo y transición ${resultado.transicion.esquema === "nueva" || resultado.transicion.esquema === "anterior" ? '<span class="badge badge--paga">Paga</span>' : ""}`, listaTransicionPantalla(resultado))}
-      </div>
-      ${bloque("Facturas del mes por uso", `<table class="tabla"><thead><tr><th>Uso</th><th>Facturas</th><th>Base</th><th>Venta reconocida</th></tr></thead><tbody>${resumen}</tbody>
-          <tfoot><tr class="fila-total"><td>Total sin BTL</td><td></td><td class="dinero">${moneda(totales.base)}</td><td class="dinero">${moneda(totales.reconocida)}</td></tr></tfoot>
-        </table>`)}
-      ${ordenMargenes.length ? bloque("Márgenes de sus eventos", `<table class="tabla tabla-margenes-impresion"><thead><tr><th>#</th><th>Evento</th><th>Fact.</th><th>Ingreso</th><th>Costo total</th><th>Margen</th><th>Banda</th></tr></thead><tbody>${margenes}${filaMargenesMas}</tbody></table>
-          <p class="imp-nota">ICA y GMF van dentro del costo total. Costo total = costo directo + ICA + GMF.</p>`, "bloque-imp--margenes") : ""}
-      <div class="detalle-impresion">${detalleFacturasImpresion(resultado)}</div>
-      <div class="cierre-imp">
-        <div class="cierre-imp__fila">
-          ${avisos.length ? bloque(`Avisos (${avisos.length})`, listaAvisos(avisos), "bloque-imp--avisos") : "<div></div>"}
-          <div class="firmas-imp"><span>Elaboró</span><span>Revisó</span></div>
-        </div>
-        <p class="pie-ficha">${pie}</p>
-      </div>
-    </div>`;
+function fichaImpresion(resultado, { casoIndex, casoTotal } = {}) {
+  return htmlReporteCvComercial(resultado, {
+    mes: mesActual(),
+    casoIndex,
+    casoTotal,
+  });
 }
 
 /** v25 · Tarjetas de pago del director para impresión (misma estructura que la ficha comercial). */
@@ -1206,93 +1153,14 @@ function tablaIndicadoresImpresionDirector(liquidacion) {
     </div>`;
 }
 
-/** Ficha imprimible del director: misma lógica visual que la de cada comercial. */
-function fichaImpresionDirector(liquidacion) {
-  const director = liquidacion.director;
-  const parametros = obtenerParametros();
-  const enc = encabezadoDirector(parametros.director);
-  const nombre = enc.nombreOficial || parametros.director.nombre || "Director comercial";
-  const pie = `Simulación. No es un pago oficial · ${escaparHtml(nombre)} · ${escaparHtml(mesTitulo(mesActual()))}`;
-  const meta = [enc.cargo || "Director comercial", enc.documento, mesTitulo(mesActual())].filter(Boolean).join(" · ");
-  const imr = parametros.director.basico === null || parametros.director.oportunidad === null
-    ? null
-    : parametros.director.basico + parametros.director.oportunidad;
-  const conTransicion = parametros.director.basico === null || director.transicion?.pagada === null || director.transicion?.pagada === undefined
-    ? null
-    : parametros.director.basico + director.transicion.pagada;
-  const score = director.elegido?.score ?? null;
-  const factor = director.elegido?.factor ?? null;
-  const pagoNuevo = director.elegido?.pago ?? null;
-  const avisos = avisosParaFicha(director.avisos);
-  const transicion = parametros.transicion || {};
-  const anterior = director.anterior || {};
-  const nMision = Number(anterior.mision?.unidades ?? anterior.mision?.facturas) || 0;
-  const equipo = liquidacion.resultados || [];
-  const filasEquipo = equipo.map((item) => `<tr>
-    <td>${escaparHtml(item.nombre)}</td>
-    <td class="num">${item.score === null || item.score === undefined ? "Pendiente" : decimal(item.score, 2)}</td>
-    <td class="dinero">${moneda(item.pagoAnterior)}</td>
-    <td class="dinero">${moneda(item.pagoNuevo)}</td>
-    <td>${escaparHtml(nombreEsquema(item.transicion?.esquema || ""))} <strong class="dinero">${moneda(item.pagoAjustado ?? item.transicion?.pagada)}</strong></td>
-  </tr>`).join("");
-  const bloque = (titulo, cuerpo, clase = "") => `<section class="bloque-imp${clase ? ` ${clase}` : ""}"><h2 class="bloque-imp__titulo">${titulo}</h2>${cuerpo}</section>`;
-  const politAnterior = `
-    <ul class="lista-concepto">
-      <li><span>Comisión anterior</span><span class="dinero">${moneda(anterior.comision)}</span></li>
-      <li><span>Base Facturación</span><span class="dinero">${moneda(anterior.baseFacturacion ?? anterior.base)}</span></li>
-      ${nMision ? `<li><span>Misión</span><span class="dinero">${nMision} × ${moneda(anterior.mision?.valorPorFactura)} = ${moneda(anterior.mision?.valor)}</span></li>` : ""}
-      <li><span>Base comisión</span><span class="dinero">${moneda(anterior.base)}</span></li>
-      <li><span>Tasa</span><span>${porcentaje(anterior.tasa)}</span></li>
-      ${director.btlAnterior !== null && director.btlAnterior !== undefined ? `<li><span>BTL anterior (informativo)</span><span class="dinero">${moneda(director.btlAnterior)}</span></li>` : ""}
-    </ul>`;
-  const politTransicion = `
-    <ul class="lista-concepto">
-      <li><span>Esquema que se paga</span><span>${director.transicion.esquema === "pendiente" ? "Pendiente" : `<span class="badge badge--paga">${escaparHtml(nombreEsquema(director.transicion.esquema))}</span>`}</span></li>
-      <li><span>Se paga</span><span class="dinero"><strong>${moneda(director.pagoAjustado ?? director.transicion.pagada)}</strong></span></li>
-    </ul>`;
-  return `
-    <div class="ficha-impresion ficha-impresion--director">
-      <header class="cabecera-imp">
-        <div class="cabecera-imp__quien">
-          <p class="cabecera-imp__nombre">${escaparHtml(nombre)}</p>
-          <p class="cabecera-imp__meta">${escaparHtml(meta)}</p>
-        </div>
-        <div class="cabecera-imp__aviso">
-          <strong>Reporte</strong>
-        </div>
-      </header>
-      ${perfilCompensacion({
-        basico: parametros.director.basico,
-        oportunidad: parametros.director.oportunidad,
-        imr,
-        maximo: cifrasPersona(parametros.director).maximo,
-        esquema: director.transicion?.esquema,
-        conTransicion,
-        imprimir: true,
-        modo: "director",
-      })}
-      ${tarjetasPagoImpresionDirector(liquidacion)}
-      <p class="imp-nota">Transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
-      ${bloque("5.8 Resultado del equipo", `${tabla58Director(liquidacion)}${curvaImpresion({ score, factor, pagoNuevo })}`, "bloque-imp--58")}
-      ${bloque("5.4 Ventas del equipo", `
-        ${tablaVentasPuntos({ detalle: director.detalleVentas, ventas: director.ventasEquipo, metas: director.metasEquipo, puntosVentas: director.puntos.ventas })}
-        <p class="imp-nota">Meta Edu/AT y Misión del director = suma de metas de comerciales del mes. Meta Bolos director = ${moneda(parametros.btlBolos?.metaDirector)}.</p>
-      `, "bloque-imp--54")}
-      ${tablaIndicadoresImpresionDirector(liquidacion)}
-      ${bloque("5.11.5 Bonificación BTL", btlImpresionDirector(liquidacion), "bloque-imp--btl")}
-      <div class="dos-imp">
-        ${bloque("1. Política anterior", politAnterior)}
-        ${bloque(`3. Comparativo y transición ${director.transicion.esquema === "nueva" || director.transicion.esquema === "anterior" ? '<span class="badge badge--paga">Paga</span>' : ""}`, politTransicion)}
-      </div>
-      ${bloque("Equipo del mes", `<table class="tabla"><thead><tr><th>Comercial</th><th>Score</th><th>Anterior</th><th>Nueva</th><th>Se paga</th></tr></thead><tbody>${filasEquipo || '<tr><td colspan="5">Sin comerciales en el mes.</td></tr>'}</tbody></table>`)}
-      <div class="cierre-imp">
-        <div class="cierre-imp__fila">
-          ${avisos.length ? bloque(`Avisos (${avisos.length})`, listaAvisos(avisos), "bloque-imp--avisos") : "<div></div>"}
-          <div class="firmas-imp"><span>Elaboró</span><span>Revisó</span></div>
-        </div>
-        <p class="pie-ficha">${pie}</p>
-      </div>
-    </div>`;
+/** Ficha imprimible del director: formato definitivo Reporte CV (3 páginas). */
+function fichaImpresionDirector(liquidacion, { casoIndex, casoTotal } = {}) {
+  const n = (liquidacion.resultados || []).length;
+  return htmlReporteCvDirector(liquidacion, {
+    mes: mesActual(),
+    casoIndex: casoIndex ?? (n + 1),
+    casoTotal: casoTotal ?? (n + 1),
+  });
 }
 
 function cambiarFicha(nombres, delta) {
@@ -1316,21 +1184,40 @@ function prepararPanelDirectorImpresion(activar) {
   delete panel.dataset.impresionPrevHidden;
 }
 
+function tituloImpresionDesde(selector) {
+  const nodo = document.querySelector(selector);
+  const nombre = nodo?.getAttribute("data-reporte-nombre");
+  return nombre || "Reporte_CV_Transicion";
+}
+
 function imprimirFichas(todas) {
+  const tituloPrev = document.title;
   document.body.classList.toggle("imprimir-todas", todas);
   document.body.classList.toggle("imprimir-una", !todas);
   document.body.classList.toggle("imprimir-detalle", incluirDetalleImpresion);
   document.body.classList.remove("imprimir-director");
-  if (todas) prepararPanelDirectorImpresion(true);
+  if (todas) {
+    document.title = `Reporte_CV_Transicion_Equipo_${mesActual()}`;
+    prepararPanelDirectorImpresion(true);
+  } else {
+    const activa = document.querySelector(".ficha-activa .ficha-impresion--rcv")
+      || document.querySelector(".ficha:not(.ficha-reposo) .ficha-impresion--rcv");
+    document.title = activa?.getAttribute("data-reporte-nombre") || tituloImpresionDesde(".ficha-impresion--rcv");
+  }
   window.print();
+  document.title = tituloPrev;
 }
 
 function imprimirFichaDirector() {
+  const tituloPrev = document.title;
   document.body.classList.remove("imprimir-todas");
   document.body.classList.add("imprimir-una", "imprimir-director");
   document.body.classList.toggle("imprimir-detalle", incluirDetalleImpresion);
   prepararPanelDirectorImpresion(true);
+  document.title = tituloImpresionDesde("#panel-director .ficha-impresion--rcv")
+    || nombreArchivoReporte(obtenerParametros().director?.nombre || "Director", mesActual());
   window.print();
+  document.title = tituloPrev;
 }
 
 window.addEventListener("afterprint", () => {
@@ -2981,7 +2868,7 @@ function conectarActivaIndicador(panel) {
   });
 }
 
-function htmlFicha(resultado, activa) {
+function htmlFicha(resultado, activa, { casoIndex, casoTotal } = {}) {
   return `
     <section class="ficha${activa ? " ficha-activa" : " ficha-reposo"}" data-ficha="${escaparHtml(resultado.nombre)}">
       <div class="ficha-pantalla">
@@ -3003,7 +2890,7 @@ function htmlFicha(resultado, activa) {
         ${seccionFacturas(resultado)}
         <p class="pie-ficha">Simulación. No es un pago oficial · ${escaparHtml(resultado.nombre)} · ${escaparHtml(mesActual())}</p>
       </div>
-      ${fichaImpresion(resultado)}
+      ${fichaImpresion(resultado, { casoIndex, casoTotal })}
     </section>`;
 }
 
@@ -3237,7 +3124,10 @@ function pintarDetalle(liquidacion) {
       </div>
       ${perfilCompensacion({ basico: basicoActivo, oportunidad: activo.comercial.oportunidad, imr, maximo, esquema: activo.transicion.esquema, conTransicion: conTransicionActivo, perfil })}
     </section>
-    ${liquidacion.resultados.map((item) => htmlFicha(item, item.nombre === comercialVisible)).join("")}`;
+    ${liquidacion.resultados.map((item, indice) => htmlFicha(item, item.nombre === comercialVisible, {
+      casoIndex: indice + 1,
+      casoTotal: liquidacion.resultados.length + 1,
+    })).join("")}`;
   panel.querySelector("#elige-comercial").addEventListener("change", (evento) => {
     comercialVisible = evento.target.value;
     pintarVistas();

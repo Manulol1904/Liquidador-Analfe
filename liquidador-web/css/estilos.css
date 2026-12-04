@@ -5145,3 +5145,301 @@ html[data-densidad="comodo"] .tabla-vista .cliente-vista {
 .kpis.kpis--dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .control-pago-kpis { margin: var(--espacio-3) 0; }
 .control-pago-detalle { margin-bottom: var(--espacio-4); }
+/* ===== Reporte CV definitivo (3 páginas landscape 16:9) ===== */
+.ficha-impresion--rcv { display: none; }
+.rcv-page { display: none; }
+
+@media print {
+  @page {
+    size: 338.67mm 190.5mm; /* 16:9 landscape (960×540 pt) */
+    margin: 0;
+  }
+
+  body.imprimir-una .ficha-impresion--rcv,
+  body.imprimir-todas .ficha-impresion--rcv,
+  body.imprimir-director .ficha-impresion--rcv {
+    display: block !important;
+    width: 338.67mm;
+    margin: 0;
+    padding: 0;
+    font-family: "Segoe UI", "Open Sans", system-ui, sans-serif;
+    color: #1f2a44;
+    background: #fff;
+  }
+
+  .ficha-impresion--rcv .rcv-page {
+    display: flex !important;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 338.67mm;
+    height: 190.5mm;
+    padding: 10mm 12mm 8mm;
+    page-break-after: always;
+    break-after: page;
+    overflow: hidden;
+    position: relative;
+    background: #f6f8fb;
+  }
+  .ficha-impresion--rcv .rcv-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .ficha-impresion--rcv .rcv-page--portada {
+    background: #2c3a6c;
+    color: #fff;
+    padding: 14mm 16mm;
+    justify-content: flex-end;
+  }
+  .rcv-portada { max-width: 210mm; }
+  .rcv-logo { height: 11mm; width: auto; display: block; }
+  .rcv-logo--portada { height: 14mm; margin-bottom: 18mm; filter: brightness(0) invert(1); }
+  .rcv-logo--pie { height: 7mm; filter: none; }
+  .rcv-portada__eyebrow {
+    margin: 0 0 4mm !important;
+    font-size: 11pt;
+    letter-spacing: 0.08em;
+    color: #48aad3;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .rcv-portada__titulo {
+    margin: 0 0 8mm !important;
+    font-size: 28pt;
+    line-height: 1.15;
+    font-weight: 700;
+    color: #fff;
+  }
+  .rcv-portada__quien {
+    margin: 0 0 14mm !important;
+    font-size: 14pt;
+    color: #fff;
+  }
+  .rcv-portada__mes {
+    margin: 0 !important;
+    font-size: 12pt;
+    color: #d7e3f4;
+  }
+  .rcv-page--portada::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4.2mm;
+    background: #48aad3;
+  }
+
+  .rcv-caso {
+    margin: 0 0 3mm !important;
+    font-size: 9pt;
+    font-weight: 700;
+    color: #3a64a8;
+    letter-spacing: 0.02em;
+  }
+  .rcv-titulo {
+    margin: 0 0 4mm !important;
+    font-size: 16pt;
+    font-weight: 700;
+    color: #2c3a6c;
+  }
+
+  .rcv-minis {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3mm;
+    margin-bottom: 4mm;
+  }
+  .rcv-mini {
+    background: #fff;
+    border: 0.6pt solid #d7deea;
+    border-radius: 1.5mm;
+    padding: 2.2mm 2.8mm;
+    min-height: 14mm;
+  }
+  .rcv-mini span {
+    display: block;
+    font-size: 7.5pt;
+    color: #5b6b86;
+    margin-bottom: 1mm;
+  }
+  .rcv-mini strong {
+    display: block;
+    font-size: 11pt;
+    color: #1f2a44;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .rcv-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+    font-size: 8.5pt;
+  }
+  .rcv-tabla th, .rcv-tabla td {
+    padding: 1.4mm 2mm;
+    border-bottom: 0.5pt solid #e3e8f0;
+    vertical-align: middle;
+  }
+  .rcv-tabla thead th {
+    background: #e4eaf3;
+    color: #1f2a44;
+    font-weight: 700;
+    text-align: left;
+  }
+  .rcv-tabla .rcv-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rcv-tabla--ventas { margin-bottom: 3.5mm; }
+  .rcv-tabla--ventas .rcv-total td {
+    background: #2c3a6c;
+    color: #f6f8fb;
+    font-weight: 700;
+    border-bottom: 0;
+  }
+
+  .rcv-inds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3mm;
+    margin-bottom: 3mm;
+  }
+  .rcv-ind { min-width: 0; }
+  .rcv-tabla--ind { height: 100%; }
+  .rcv-tabla--ind .rcv-subhead th {
+    background: #eef2f8;
+    font-weight: 600;
+    font-size: 7.5pt;
+  }
+  .rcv-tabla--ind tbody th {
+    font-weight: 400;
+    color: #5b6b86;
+    text-align: left;
+    background: #fff;
+  }
+  .rcv-tabla--ind tfoot th,
+  .rcv-tabla--ind tfoot td {
+    background: #2c3a6c;
+    color: #fff;
+    font-weight: 700;
+    border-bottom: 0;
+  }
+
+  .rcv-score {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 4mm;
+    align-items: stretch;
+    margin-top: auto;
+    margin-bottom: 6mm;
+  }
+  .rcv-score__caja {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3mm;
+    background: #2c3a6c;
+    color: #fff;
+    border-radius: 2mm;
+    padding: 3.5mm 4mm;
+  }
+  .rcv-score__caja span { display: block; font-size: 8pt; opacity: 0.85; }
+  .rcv-score__caja strong { display: block; font-size: 18pt; margin-top: 1mm; }
+  .rcv-score__nota {
+    display: flex;
+    align-items: center;
+    margin: 0 !important;
+    padding: 3mm 4mm;
+    border: 0.75pt solid #d7deea;
+    border-radius: 2mm;
+    background: #fff;
+    font-size: 9.5pt;
+    color: #2c3a6c;
+  }
+
+  .rcv-dos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4mm;
+    flex: 1;
+    min-height: 0;
+  }
+  .rcv-panel {
+    background: #fff;
+    border: 0.75pt solid #d7deea;
+    border-radius: 2mm;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rcv-panel h3 {
+    margin: 0 !important;
+    padding: 2.5mm 3.5mm;
+    font-size: 10pt;
+    font-weight: 700;
+  }
+  .rcv-panel--ant h3 { background: #d9ebf8; color: #1f2a44; }
+  .rcv-panel--nueva h3 { background: #2c3a6c; color: #fff; }
+  .rcv-panel .rcv-tabla { border: 0; flex: 1; }
+  .rcv-tabla--kv th {
+    width: 62%;
+    font-weight: 400;
+    color: #5b6b86;
+    text-align: left;
+    background: transparent;
+  }
+  .rcv-tabla--kv td {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rcv-kv--fuerte th,
+  .rcv-kv--fuerte td {
+    background: #2c3a6c !important;
+    color: #fff !important;
+    font-weight: 700;
+  }
+  .rcv-panel--ant .rcv-kv--fuerte th,
+  .rcv-panel--ant .rcv-kv--fuerte td {
+    background: #3a64a8 !important;
+  }
+
+  .rcv-barra-trans {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr 1.1fr;
+    gap: 2mm;
+    margin-top: 4mm;
+    margin-bottom: 6mm;
+    background: #2c3a6c;
+    color: #fff;
+    border-radius: 2mm;
+    padding: 3.5mm 4mm;
+  }
+  .rcv-barra-trans span {
+    display: block;
+    font-size: 7.5pt;
+    opacity: 0.85;
+    margin-bottom: 1mm;
+  }
+  .rcv-barra-trans strong {
+    display: block;
+    font-size: 11pt;
+    line-height: 1.2;
+  }
+
+  .rcv-pie {
+    position: absolute;
+    left: 12mm;
+    right: 12mm;
+    bottom: 4mm;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 4mm;
+    font-size: 8pt;
+    color: #5b6b86;
+  }
+  .rcv-pie__texto { text-align: center; }
+  .rcv-pie__pagina { font-weight: 700; color: #2c3a6c; }
+  .rcv-page--portada .rcv-pie { display: none; }
+
+  /* Cada comercial (o director) arranca en página nueva al imprimir todas. */
+  body.imprimir-todas .ficha ~ .ficha .ficha-impresion--rcv { break-before: page; }
+  body.imprimir-todas #panel-director .ficha-impresion--rcv { break-before: page; }
+}
