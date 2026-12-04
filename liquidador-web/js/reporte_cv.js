@@ -168,8 +168,8 @@ function etiquetaBaseApertura(mes) {
 function portada({ nombre, cargo, mesInfo }) {
   return `
     <section class="rcv-page rcv-page--portada">
+      ${logoImg("rcv-logo--portada")}
       <div class="rcv-portada">
-        ${logoImg("rcv-logo--portada")}
         <p class="rcv-portada__eyebrow">REPORTE INDIVIDUAL · ${escaparHtml(mesInfo.mayus)}</p>
         <h1 class="rcv-portada__titulo">Reporte compensación variable -<br>Periodo de transición</h1>
         <p class="rcv-portada__quien">${escaparHtml(nombre)}${cargo ? `  ·  ${escaparHtml(cargo)}` : ""}</p>
@@ -210,7 +210,7 @@ function paginaTransicion({
   const labelMes = (mm) => (MESES[Number(mm) - 1] || "").slice(0, 3).toLowerCase();
   const rango = `${labelMes(desde)}–${labelMes(hasta)}`;
   return `
-    <section class="rcv-page rcv-page--transicion">
+    <section class="rcv-page rcv-page--transicion rcv-page--ultima">
       ${cabeceraCaso({ ...caso, nombre, cargo })}
       <h2 class="rcv-titulo">Política anterior frente a política nueva y régimen de transición</h2>
       <div class="rcv-dos">
