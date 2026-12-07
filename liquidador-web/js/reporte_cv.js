@@ -210,7 +210,7 @@ function paginaTransicion({
   const labelMes = (mm) => (MESES[Number(mm) - 1] || "").slice(0, 3).toLowerCase();
   const rango = `${labelMes(desde)}–${labelMes(hasta)}`;
   return `
-    <section class="rcv-page rcv-page--transicion rcv-page--ultima">
+    <section class="rcv-page rcv-page--transicion">
       ${cabeceraCaso({ ...caso, nombre, cargo })}
       <h2 class="rcv-titulo">Política anterior frente a política nueva y régimen de transición</h2>
       <div class="rcv-dos">
@@ -344,7 +344,7 @@ export function htmlReporteCvComercial(resultado, { mes, casoIndex, casoTotal } 
 
   const caso = { casoIndex, casoTotal };
   return `
-    <div class="ficha-impresion ficha-impresion--rcv" data-reporte-nombre="${escaparHtml(nombreArchivoReporte(nombre, mes))}">
+    <div class="rcv-doc ficha-impresion" data-reporte-nombre="${escaparHtml(nombreArchivoReporte(nombre, mes))}">
       ${portada({ nombre, cargo, mesInfo })}
       ${paginaIndicadores({
         caso, nombre, cargo, mesInfo,
@@ -449,7 +449,7 @@ export function htmlReporteCvDirector(liquidacion, { mes, casoIndex, casoTotal }
 
   const caso = { casoIndex, casoTotal };
   return `
-    <div class="ficha-impresion ficha-impresion--rcv ficha-impresion--director" data-reporte-nombre="${escaparHtml(nombreArchivoReporte(nombre, mes))}">
+    <div class="rcv-doc ficha-impresion" data-reporte-nombre="${escaparHtml(nombreArchivoReporte(nombre, mes))}">
       ${portada({ nombre, cargo, mesInfo })}
       ${paginaIndicadores({
         caso, nombre, cargo, mesInfo,
@@ -470,4 +470,342 @@ export function htmlReporteCvDirector(liquidacion, { mes, casoIndex, casoTotal }
         diferencia: dineroFirmado(diferencia),
       })}
     </div>`;
+}
+
+/** CSS aislado para la ventana de impresión (evita hojas en blanco de Chrome). */
+export const CSS_IMPRESION_RCV = `
+@page { size: 13.333in 7.5in; margin: 0; }
+* { box-sizing: border-box; }
+html, body {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 13.333in;
+  background: #fff;
+  color: #1f2a44;
+  font-family: "Segoe UI", "Open Sans", system-ui, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.rcv-doc {
+  margin: 0;
+  padding: 0;
+  width: 13.333in;
+}
+/* Una hoja por sección. break-after (no before) + altura ligeramente menor
+   evita las páginas en blanco que Chrome mete con height == @page. */
+.rcv-page {
+  width: 13.333in;
+  height: 7.48in;
+  max-height: 7.48in;
+  overflow: hidden;
+  position: relative;
+  background: #f6f8fb;
+  padding: 0.32in 0.45in 0.42in;
+  display: flex;
+  flex-direction: column;
+  page-break-after: always;
+  break-after: page;
+  page-break-inside: auto;
+  break-inside: auto;
+}
+.rcv-doc:last-child .rcv-page:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+.rcv-page--portada {
+  display: block;
+  background: #2c3a6c;
+  color: #fff;
+  padding: 0;
+  height: 7.48in;
+  max-height: 7.48in;
+}
+.rcv-page--portada::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 0.16in;
+  background: #48aad3;
+}
+.rcv-logo { height: 0.35in; width: auto; display: block; }
+.rcv-logo--portada {
+  position: absolute;
+  top: 0.55in;
+  left: 0.65in;
+  height: 0.48in;
+  filter: brightness(0) invert(1);
+}
+.rcv-logo--pie { height: 0.26in; filter: none; }
+.rcv-portada {
+  position: absolute;
+  left: 0.65in;
+  right: 0.65in;
+  bottom: 0.55in;
+  max-width: 9in;
+}
+.rcv-portada__eyebrow {
+  margin: 0 0 0.14in;
+  font-size: 10.5pt;
+  letter-spacing: 0.08em;
+  color: #48aad3;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.rcv-portada__titulo {
+  margin: 0 0 0.24in;
+  font-size: 26pt;
+  line-height: 1.12;
+  font-weight: 700;
+  color: #fff;
+}
+.rcv-portada__quien {
+  margin: 0 0 0.4in;
+  font-size: 13pt;
+  color: #fff;
+}
+.rcv-portada__mes {
+  margin: 0;
+  font-size: 11.5pt;
+  color: #d7e3f4;
+}
+.rcv-caso {
+  margin: 0 0 0.12in;
+  font-size: 9pt;
+  font-weight: 700;
+  color: #3a64a8;
+  letter-spacing: 0.02em;
+}
+.rcv-titulo {
+  margin: 0 0 0.16in;
+  font-size: 16pt;
+  font-weight: 700;
+  color: #2c3a6c;
+}
+.rcv-minis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.12in;
+  margin-bottom: 0.16in;
+}
+.rcv-mini {
+  background: #fff;
+  border: 0.6pt solid #d7deea;
+  border-radius: 0.06in;
+  padding: 0.09in 0.11in;
+  min-height: 0.55in;
+}
+.rcv-mini span { display: block; font-size: 7.5pt; color: #5b6b86; margin-bottom: 0.04in; }
+.rcv-mini strong {
+  display: block;
+  font-size: 11pt;
+  color: #1f2a44;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rcv-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 8.5pt;
+}
+.rcv-tabla th, .rcv-tabla td {
+  padding: 0.055in 0.08in;
+  border-bottom: 0.5pt solid #e3e8f0;
+  vertical-align: middle;
+}
+.rcv-tabla thead th {
+  background: #e4eaf3;
+  color: #1f2a44;
+  font-weight: 700;
+  text-align: left;
+}
+.rcv-tabla .rcv-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rcv-tabla--ventas { margin-bottom: 0.14in; }
+.rcv-tabla--ventas .rcv-total td {
+  background: #2c3a6c;
+  color: #f6f8fb;
+  font-weight: 700;
+  border-bottom: 0;
+}
+.rcv-inds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.12in;
+  margin-bottom: 0.12in;
+}
+.rcv-ind { min-width: 0; }
+.rcv-tabla--ind { height: 100%; }
+.rcv-tabla--ind .rcv-subhead th {
+  background: #eef2f8;
+  font-weight: 600;
+  font-size: 7.5pt;
+}
+.rcv-tabla--ind tbody th {
+  font-weight: 400;
+  color: #5b6b86;
+  text-align: left;
+  background: #fff;
+}
+.rcv-tabla--ind tfoot th,
+.rcv-tabla--ind tfoot td {
+  background: #2c3a6c;
+  color: #fff;
+  font-weight: 700;
+  border-bottom: 0;
+}
+.rcv-score {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 0.16in;
+  align-items: stretch;
+  margin-top: auto;
+  margin-bottom: 0.28in;
+}
+.rcv-score__caja {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.12in;
+  background: #2c3a6c;
+  color: #fff;
+  border-radius: 0.08in;
+  padding: 0.14in 0.16in;
+}
+.rcv-score__caja span { display: block; font-size: 8pt; opacity: 0.85; }
+.rcv-score__caja strong { display: block; font-size: 18pt; margin-top: 0.04in; }
+.rcv-score__nota {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.12in 0.16in;
+  border: 0.75pt solid #d7deea;
+  border-radius: 0.08in;
+  background: #fff;
+  font-size: 9.5pt;
+  color: #2c3a6c;
+}
+.rcv-dos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.16in;
+  flex: 1;
+  min-height: 0;
+}
+.rcv-panel {
+  background: #fff;
+  border: 0.75pt solid #d7deea;
+  border-radius: 0.08in;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.rcv-panel h3 {
+  margin: 0;
+  padding: 0.1in 0.14in;
+  font-size: 10pt;
+  font-weight: 700;
+}
+.rcv-panel--ant h3 { background: #d9ebf8; color: #1f2a44; }
+.rcv-panel--nueva h3 { background: #2c3a6c; color: #fff; }
+.rcv-panel .rcv-tabla { border: 0; flex: 1; }
+.rcv-tabla--kv th {
+  width: 62%;
+  font-weight: 400;
+  color: #5b6b86;
+  text-align: left;
+  background: transparent;
+}
+.rcv-tabla--kv td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rcv-kv--fuerte th,
+.rcv-kv--fuerte td {
+  background: #2c3a6c !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+.rcv-panel--ant .rcv-kv--fuerte th,
+.rcv-panel--ant .rcv-kv--fuerte td { background: #3a64a8 !important; }
+.rcv-barra-trans {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr 1.1fr;
+  gap: 0.08in;
+  margin-top: 0.16in;
+  margin-bottom: 0.28in;
+  background: #2c3a6c;
+  color: #fff;
+  border-radius: 0.08in;
+  padding: 0.14in 0.16in;
+}
+.rcv-barra-trans span { display: block; font-size: 7.5pt; opacity: 0.85; margin-bottom: 0.04in; }
+.rcv-barra-trans strong { display: block; font-size: 11pt; line-height: 1.2; }
+.rcv-pie {
+  position: absolute;
+  left: 0.45in;
+  right: 0.45in;
+  bottom: 0.16in;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.16in;
+  font-size: 8pt;
+  color: #5b6b86;
+}
+.rcv-pie__texto { text-align: center; }
+.rcv-pie__pagina { font-weight: 700; color: #2c3a6c; }
+.rcv-page--portada .rcv-pie { display: none; }
+p { margin: 0; }
+`;
+
+/**
+ * Abre una ventana limpia solo con el reporte e imprime.
+ * Evita las hojas en blanco que Chrome mete al imprimir dentro del layout de la app.
+ */
+export function abrirImpresionReporteCv(htmlReportes, titulo = "Reporte_CV_Transicion") {
+  const docHtml = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>${escaparHtml(titulo)}</title>
+  <style>${CSS_IMPRESION_RCV}</style>
+</head>
+<body>${htmlReportes}</body>
+</html>`;
+  // No usar feature "noopener": en Chrome window.open devuelve null y no se puede imprimir.
+  const win = window.open("", "_blank", "width=1280,height=720");
+  if (!win) {
+    window.alert("El navegador bloqueó la ventana de impresión. Permita ventanas emergentes e intente de nuevo.");
+    return false;
+  }
+  try { win.opener = null; } catch (_) { /* ignore */ }
+  win.document.open();
+  win.document.write(docHtml);
+  win.document.close();
+  win.addEventListener("afterprint", () => {
+    try { win.close(); } catch (_) { /* ignore */ }
+  });
+  const imprimir = () => {
+    try { win.focus(); } catch (_) { /* ignore */ }
+    win.print();
+  };
+  // Esperar a que carguen imágenes (logo) antes de imprimir.
+  const imgs = [...win.document.images];
+  if (!imgs.length) {
+    setTimeout(imprimir, 80);
+    return true;
+  }
+  let pendientes = imgs.length;
+  const listo = () => {
+    pendientes -= 1;
+    if (pendientes <= 0) setTimeout(imprimir, 30);
+  };
+  imgs.forEach((img) => {
+    if (img.complete) listo();
+    else {
+      img.addEventListener("load", listo, { once: true });
+      img.addEventListener("error", listo, { once: true });
+    }
+  });
+  return true;
 }

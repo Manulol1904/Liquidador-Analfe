@@ -18,7 +18,7 @@ import { filaTransicion, tablaTransicion } from "./transicion_vista.js";
 import { clasificarPago } from "./control_pago.js";
 import { estaDesbloqueado } from "./candado.js";
 import { claseBadgeEstado, etiquetaEstado, revisionDelMes } from "./revision.js";
-import { htmlReporteCvComercial, htmlReporteCvDirector, nombreArchivoReporte } from "./reporte_cv.js";
+import { abrirImpresionReporteCv, htmlReporteCvComercial, htmlReporteCvDirector, nombreArchivoReporte } from "./reporte_cv.js";
 import { avisarCambiosSinGuardar, avisoBreve, escaparHtml, formatoMiles, nombreEsquema, nombreVisible, numeroPesos, plural, porcentaje as porcentajeTexto } from "./utilidades.js";
 
 const condicionesEvento = new Map();
@@ -1184,46 +1184,47 @@ function prepararPanelDirectorImpresion(activar) {
   delete panel.dataset.impresionPrevHidden;
 }
 
-function tituloImpresionDesde(selector) {
-  const nodo = document.querySelector(selector);
-  const nombre = nodo?.getAttribute("data-reporte-nombre");
-  return nombre || "Reporte_CV_Transicion";
+function htmlReporteActivo() {
+  const nodo = document.querySelector(".ficha-activa .rcv-doc")
+    || document.querySelector(".ficha:not(.ficha-reposo) .rcv-doc");
+  return nodo ? { html: nodo.outerHTML, titulo: nodo.getAttribute("data-reporte-nombre") || "Reporte_CV_Transicion" } : null;
 }
 
 function imprimirFichas(todas) {
-  const tituloPrev = document.title;
-  document.body.classList.toggle("imprimir-todas", todas);
-  document.body.classList.toggle("imprimir-una", !todas);
-  document.body.classList.toggle("imprimir-detalle", incluirDetalleImpresion);
-  document.body.classList.remove("imprimir-director");
   if (todas) {
-    document.title = `Reporte_CV_Transicion_Equipo_${mesActual()}`;
+    const piezas = [...document.querySelectorAll("#panel-detalle .rcv-doc")].map((n) => n.outerHTML);
     prepararPanelDirectorImpresion(true);
-  } else {
-    const activa = document.querySelector(".ficha-activa .ficha-impresion--rcv")
-      || document.querySelector(".ficha:not(.ficha-reposo) .ficha-impresion--rcv");
-    document.title = activa?.getAttribute("data-reporte-nombre") || tituloImpresionDesde(".ficha-impresion--rcv");
+    const dir = document.querySelector("#panel-director .rcv-doc");
+    if (dir) piezas.push(dir.outerHTML);
+    prepararPanelDirectorImpresion(false);
+    if (!piezas.length) {
+      window.alert("No hay reportes para imprimir.");
+      return;
+    }
+    abrirImpresionReporteCv(piezas.join(""), `Reporte_CV_Transicion_Equipo_${mesActual()}`);
+    return;
   }
-  window.print();
-  document.title = tituloPrev;
+  const activo = htmlReporteActivo();
+  if (!activo) {
+    window.alert("No hay ficha activa para imprimir.");
+    return;
+  }
+  abrirImpresionReporteCv(activo.html, activo.titulo);
 }
 
 function imprimirFichaDirector() {
-  const tituloPrev = document.title;
-  document.body.classList.remove("imprimir-todas");
-  document.body.classList.add("imprimir-una", "imprimir-director");
-  document.body.classList.toggle("imprimir-detalle", incluirDetalleImpresion);
   prepararPanelDirectorImpresion(true);
-  document.title = tituloImpresionDesde("#panel-director .ficha-impresion--rcv")
+  const nodo = document.querySelector("#panel-director .rcv-doc");
+  const html = nodo?.outerHTML;
+  const titulo = nodo?.getAttribute("data-reporte-nombre")
     || nombreArchivoReporte(obtenerParametros().director?.nombre || "Director", mesActual());
-  window.print();
-  document.title = tituloPrev;
-}
-
-window.addEventListener("afterprint", () => {
-  document.body.classList.remove("imprimir-todas", "imprimir-una", "imprimir-detalle", "imprimir-director");
   prepararPanelDirectorImpresion(false);
-});
+  if (!html) {
+    window.alert("No hay reporte del director para imprimir.");
+    return;
+  }
+  abrirImpresionReporteCv(html, titulo);
+}
 
 function filasVentas(detalle) {
   return (detalle || []).map((item) =>
