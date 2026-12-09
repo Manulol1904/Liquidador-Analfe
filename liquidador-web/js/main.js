@@ -25,12 +25,10 @@ const HASH = {
   detalle: "ficha",
   btl: "btl",
   director: "director",
-  control: "control",
   exportar: "exportar",
-  escenarios: "escenarios",
 };
 const DESDE_HASH = Object.fromEntries(Object.entries(HASH).map(([panel, hash]) => [hash, panel]));
-const REQUIERE_FACTURACION = new Set(["equipo", "detalle", "btl", "director", "control", "exportar", "escenarios"]);
+const REQUIERE_FACTURACION = new Set(["equipo", "detalle", "btl", "director", "exportar"]);
 
 function hayFacturacion() {
   return obtenerFacturacion().length > 0;
@@ -108,7 +106,7 @@ function aplicarRiel(modo) {
   localStorage.setItem("analfe-riel", modo);
   const boton = document.querySelector("#plegar-riel");
   const expandido = modo === "expandido";
-  boton.textContent = expandido ? "«" : "»";
+  boton.textContent = expandido ? "« Colapsar menú" : "»";
   boton.setAttribute("aria-label", expandido ? "Contraer el menú" : "Expandir el menú");
 }
 
@@ -172,13 +170,9 @@ function pintarBadgeRevision() {
   badge.className = `badge ${claseBadgeEstado(revision.estado)} badge-revision`;
   badge.title = revision.revisor
     ? `Estado: ${etiqueta} · Revisor: ${revision.revisor}`
-    : "Estado de la liquidación · abrir Control";
-  badge.setAttribute("aria-label", `Estado de revisión: ${etiqueta}. Abrir Control`);
+    : "Estado de la liquidación";
+  badge.setAttribute("aria-label", `Estado de revisión: ${etiqueta}`);
 }
-
-document.querySelector("#badge-revision")?.addEventListener("click", () => {
-  mostrarPanel("control", { foco: true });
-});
 
 llenarMeses();
 iniciarCarga(document.querySelector("#panel-cargar"));

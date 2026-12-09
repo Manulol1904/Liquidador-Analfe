@@ -12,8 +12,6 @@ import { actualizarRuta, exportarJson, importarJson, obtenerParametros } from ".
 import { exportarResultado } from "./exportar.js";
 import { descargarExcelComercial, descargarTodosZip, elegirPlantilla } from "./exportarIndividual.js?v=20261123d";
 import { descargarExcelDirector } from "./exportarDirector.js";
-import { pintarEscenarios } from "./vista_escenarios.js";
-import { pintarControl } from "./vista_control.js";
 import { filaTransicion, tablaTransicion } from "./transicion_vista.js";
 import { clasificarPago } from "./control_pago.js";
 import { estaDesbloqueado } from "./candado.js";
@@ -1538,16 +1536,6 @@ function pintarDirector(liquidacion) {
         ${barraCumplimiento(item.cumplimiento)}
       </div>`;
   }).join("");
-  const filasMetodos = [["totales", director.totales], ["promedio", director.promedio], ["ponderado", director.ponderado]]
-    .map(([clave, dato]) => {
-      const usado = clave === metodo;
-      return `<tr class="${usado ? "fila-aplica" : ""}">
-        <td>${escaparHtml(NOMBRE_METODO[clave])}${usado ? ' <span class="badge badge--paga">Usado</span>' : ""}</td>
-        <td class="num">${dato ? decimal(dato.score, 2) : "Pendiente"}</td>
-        <td class="num">${dato && dato.factor !== null && dato.factor !== undefined ? porcentajeFactor(dato.factor) : "Pendiente"}</td>
-        <td class="dinero">${dato ? moneda(dato.pago) : "Pendiente"}</td>
-      </tr>`;
-    }).join("");
   panel.innerHTML = `
     <div class="director-pantalla">
       <header class="cabecera-panel">
@@ -1611,15 +1599,6 @@ function pintarDirector(liquidacion) {
           </details>
           ${seccionBtlDirector(liquidacion)}
         </div>
-        <aside class="director-layout__lateral">
-          <article class="tarjeta">
-            <h2>Métodos del score</h2>
-            <table class="tabla tabla-metodos">
-              <thead><tr><th>Método</th><th>Score</th><th>Factor</th><th>Pago</th></tr></thead>
-              <tbody>${filasMetodos}</tbody>
-            </table>
-          </article>
-        </aside>
       </div>
     </div>
     ${fichaImpresionDirector(liquidacion)}`;
@@ -2907,14 +2886,10 @@ function htmlResumenOficialEquipo(liquidacion) {
       <td>${escaparHtml(nombreEsquema(r.transicion?.esquema || ""))} <strong class="dinero">${moneda(r.pagoAjustado ?? r.transicion?.pagada)}</strong></td>
     </tr>`).join("");
   const pagoDir = director.pagoAjustado ?? director.transicion?.pagada;
-  const avisoEsc = estaDesbloqueado()
-    ? `<p class="ayuda-campo"><a href="#escenarios" data-ir-panel="escenarios">Ver escenarios A y B en Comparación de escenarios</a></p>`
-    : `<p class="ayuda-campo"><span class="badge badge--aviso">Escenarios protegidos</span> — desbloquea la pestaña Escenarios para ver el impacto de Misión al 10 %.</p>`;
   return `
     <article class="tarjeta" id="equipo-resumen-oficial">
-      <h2>Resumen oficial (sin escenarios)</h2>
+      <h2>Resumen oficial</h2>
       <p class="ayuda-campo">Simulación. No es un pago oficial. Anterior · nueva · lo que rige la transición.</p>
-      ${avisoEsc}
       <div class="ranking-scroll">
         <table class="tabla tabla-fija">
           <thead><tr><th>Persona</th><th>Política anterior</th><th>Política nueva</th><th>Oficial a pagar</th></tr></thead>
@@ -3011,43 +2986,52 @@ function pintarEquipo(liquidacion) {
     : `${paganNueva} pagan con la política nueva y ${paganAnterior} con el esquema anterior.`;
   const rev = revisionDelMes(parametros, mesActual());
   const badgeRev = `<span class="badge ${claseBadgeEstado(rev.estado)}" title="Estado de revisión">${escaparHtml(etiquetaEstado(rev.estado, parametros))}</span>`;
+  const pctNueva = resultados.length ? Math.round((paganNueva / resultados.length) * 1000) / 10 : 0;
   panel.innerHTML = `
     <div class="titulo-con-accion">
       <div>
         <h2 class="titulo-pagina">Resultados del equipo · ${escaparHtml(mesTitulo(mesActual()))} ${badgeRev}</h2>
-        <p>${escaparHtml(plural(resultados.length, "comercial", "comerciales"))} · transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas. · <a href="#control" data-ir-panel="control">Ver supuestos y pendientes</a></p>
+        <p>${escaparHtml(plural(resultados.length, "comercial", "comerciales"))} · transición ${escaparHtml(mesCorto(transicion.desde))}–${escaparHtml(mesCorto(transicion.hasta))}: se paga el mayor de los dos esquemas.</p>
       </div>
-      <button type="button" class="boton" id="btn-exportar-resultado">Exportar resultado a Excel</button>
+      <button type="button" class="boton boton--primario" id="btn-exportar-resultado"><svg class="icono-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Exportar resultado a Excel</button>
     </div>
     <div class="kpis kpis--cinco equipo-kpis">
-      <article class="tarjeta kpi"><p class="kpi__etiqueta">Total a pagar (sin BTL)</p><p class="kpi__valor">${moneda(totalPagar)}</p></article>
-      <article class="tarjeta kpi${paganNueva > 0 ? " kpi--exito" : ""}"><p class="kpi__etiqueta">Pagan política nueva</p><p class="kpi__valor">${paganNueva} de ${resultados.length}</p></article>
-      <article class="tarjeta kpi"><p class="kpi__etiqueta">Pagan esquema anterior</p><p class="kpi__valor">${paganAnterior} de ${resultados.length}</p></article>
-      <article class="tarjeta kpi"><p class="kpi__etiqueta">Score promedio</p><p class="kpi__valor">${promedio === null ? "Pendiente" : decimal(promedio, 2)}</p><p class="kpi__etiqueta">Mínimo para pagar: ${escaparHtml(parametros.curva.minimo)}</p></article>
-      <article class="tarjeta kpi"><p class="kpi__etiqueta">Director</p><p class="kpi__valor">${moneda(director.pagoAjustado ?? pagoDirector)}</p><p class="kpi__etiqueta">${escaparHtml(nombreEsquema(esquemaDirector || ""))}${director.elegido?.score !== undefined ? ` · score ${escaparHtml(decimal(director.elegido.score, 2))}` : ""}</p></article>
+      <article class="tarjeta kpi"><p class="kpi__etiqueta">Total a pagar (sin BTL)</p><p class="kpi__valor">${moneda(totalPagar)}</p><p class="kpi__sub">${escaparHtml(plural(resultados.length, "comercial liquidado", "comerciales liquidados"))}</p></article>
+      <article class="tarjeta kpi${paganNueva > 0 ? " kpi--exito" : ""}"><p class="kpi__etiqueta">Pagan política nueva</p><p class="kpi__valor">${paganNueva} de ${resultados.length} ${resultados.length ? `<span class="badge badge--exito kpi__chip">${escaparHtml(decimal(pctNueva, 1))}%</span>` : ""}</p><p class="kpi__sub">${paganNueva >= paganAnterior ? "Mayoría en esquema nuevo" : "Transición activa"}</p></article>
+      <article class="tarjeta kpi"><p class="kpi__etiqueta">Pagan esquema anterior</p><p class="kpi__valor">${paganAnterior} de ${resultados.length}</p><p class="kpi__sub">Protección por transición</p></article>
+      <article class="tarjeta kpi"><p class="kpi__etiqueta">Score promedio</p><p class="kpi__valor">${promedio === null ? "Pendiente" : decimal(promedio, 2)}</p><p class="kpi__sub">Mínimo para pagar: <strong>${escaparHtml(parametros.curva.minimo)}</strong></p></article>
+      <article class="tarjeta kpi"><p class="kpi__etiqueta">Director</p><p class="kpi__valor">${moneda(director.pagoAjustado ?? pagoDirector)}</p><p class="kpi__sub">${escaparHtml(nombreEsquema(esquemaDirector || ""))}${director.elegido?.score !== undefined ? ` · score ${escaparHtml(decimal(director.elegido.score, 2))}` : ""}</p></article>
     </div>
     ${htmlControlPagoEquipo(liquidacion, entradas)}
     ${htmlResumenOficialEquipo(liquidacion)}
     ${htmlTablaTransicionEquipo(liquidacion)}
     <div class="equipo-cuerpo">
       <article class="tarjeta equipo-grafico">
-        <h2>Nueva contra anterior</h2>
-        <div class="leyenda-grafico" aria-hidden="true">
-          <span><i class="grafico-barra grafico-barra--nueva"></i> Política nueva</span>
-          <span><i class="grafico-barra grafico-barra--anterior"></i> Esquema anterior</span>
+        <div class="equipo-grafico__cabeza">
+          <div>
+            <h2>Nueva contra anterior</h2>
+            <p class="ayuda-equipo">Comparativo de compensación calculada por comercial antes de aplicar regla de transición.</p>
+          </div>
+          <div class="leyenda-grafico" aria-hidden="true">
+            <span><i class="grafico-barra grafico-barra--nueva"></i> Política nueva</span>
+            <span><i class="grafico-barra grafico-barra--anterior"></i> Esquema anterior</span>
+          </div>
         </div>
         <div class="grafico-barras" role="img" aria-label="${escaparHtml(resumenGrafico)}">${grafico}</div>
-        <p class="ayuda-equipo">Escala común: el mayor pago de las dos columnas. El monto es lo que se paga.</p>
+        <p class="ayuda-equipo">Escala común: el mayor pago de las dos columnas. El monto a la derecha es lo que se paga.</p>
       </article>
       <article class="tarjeta equipo-ranking">
+        <div class="ranking-cabecera">
+          <h2>Detalle de liquidación por comercial</h2>
+          <span class="ayuda-equipo">Cifras en COP · Clic en una fila para abrir su ficha</span>
+        </div>
         <div class="ranking-scroll">
           <table class="tabla tabla-fija tabla-ranking">
             <thead><tr>${th("nombre", "Comercial")}${th("score", "Score")}${th("factor", "Factor de pago")}${th("nueva", "Política nueva")}${th("metaAnt", "Meta anterior")}${th("prodAnt", "Producción")}${th("cumpAnt", "Cumplimiento")}${th("tasaAnt", "Tasa")}${th("anterior", "Comisión anterior")}${th("paga", "Se paga")}<th>Avisos</th></tr></thead>
             <tbody>${filas}</tbody>
-            <tfoot><tr class="fila-total"><td>Total</td><td class="num">${promedio === null ? "" : decimal(promedio, 2)}</td><td></td><td class="dinero">${moneda(sumaNumeros(resultados, (item) => item.pagoNuevo))}</td><td></td><td class="dinero">${moneda(sumaNumeros(resultados, (item) => item.anteriorTramos?.produccion))}</td><td></td><td></td><td class="dinero">${moneda(sumaNumeros(resultados, (item) => item.pagoAnterior))}</td><td class="dinero">${moneda(totalPagar)}</td><td></td></tr></tfoot>
+            <tfoot><tr class="fila-total"><td>Total equipo</td><td class="num">${promedio === null ? "" : decimal(promedio, 2)}</td><td></td><td class="dinero">${moneda(sumaNumeros(resultados, (item) => item.pagoNuevo))}</td><td></td><td class="dinero">${moneda(sumaNumeros(resultados, (item) => item.anteriorTramos?.produccion))}</td><td></td><td></td><td class="dinero">${moneda(sumaNumeros(resultados, (item) => item.pagoAnterior))}</td><td class="dinero">${moneda(totalPagar)}</td><td></td></tr></tfoot>
           </table>
         </div>
-        <p class="ayuda-equipo">Clic en una fila para abrir su ficha.</p>
       </article>
     </div>`;
   panel.querySelector("#btn-exportar-resultado").addEventListener("click", () => exportarResultado(liquidacion, mesActual()));
@@ -3098,6 +3082,22 @@ function pintarDetalle(liquidacion) {
   const subtitulo = [encabezadoDe(activo.comercial).cargo || "Comercial", mesTitulo(mesActual())].filter(Boolean).join(" · ");
   const basicoActivo = activo.comercial.basico;
   const conTransicionActivo = basicoActivo === null || activo.transicion.pagada === null ? null : basicoActivo + activo.transicion.pagada;
+  const inicialesActivo = String(activo.nombre || "A").trim().split(/\s+/).slice(0, 2).map((p) => p[0] || "").join("").toUpperCase() || "A";
+  const pagoMesActivo = activo.pagoAjustado ?? activo.transicion.pagada;
+  const esquemaActivo = activo.transicion.esquema || "pendiente";
+  const badgeEsquemaHero = esquemaActivo === "nueva"
+    ? `<span class="badge badge--exito hero-pago__badge">● Política nueva</span>`
+    : esquemaActivo === "anterior"
+      ? `<span class="badge badge--neutro hero-pago__badge">● Esquema anterior</span>`
+      : `<span class="badge badge--aviso hero-pago__badge">● Pendiente</span>`;
+  const escalaHero = escalaScore();
+  const scoreValHero = activo.score;
+  const pctScoreHero = scoreValHero === null || scoreValHero === undefined || !escalaHero.maximo
+    ? 0
+    : Math.min(Math.max(Number(scoreValHero) || 0, 0), escalaHero.maximo) / escalaHero.maximo * 100;
+  const etiquetasHero = escalaHero.etiquetas
+    .map((punto) => `<span class="hero-gauge__tick" style="left:${escalaHero.posicion(punto)}">${escaparHtml(punto)}</span>`)
+    .join("");
   panel.innerHTML = `
     <div class="ficha-barra no-imprimir">
       <div class="ficha-barra__selector">
@@ -3107,8 +3107,8 @@ function pintarDetalle(liquidacion) {
       </div>
       <div class="ficha-barra__espacio"></div>
       <div class="ficha-barra__acciones">
-        <button type="button" class="boton boton--primario" id="imprimir-ficha">Imprimir ficha</button>
-        <button type="button" class="boton" id="descargar-excel-ficha">Descargar Excel de ${escaparHtml(activo.nombre)}</button>
+        <button type="button" class="boton boton--primario" id="imprimir-ficha"><svg class="icono-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Imprimir ficha</button>
+        <button type="button" class="boton" id="descargar-excel-ficha"><svg class="icono-btn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Descargar Excel de ${escaparHtml(activo.nombre)}</button>
         <details class="menu-ficha">
           <summary class="boton" aria-label="Más opciones de impresión">Más ⋯</summary>
           <div class="menu-ficha__panel">
@@ -3118,12 +3118,35 @@ function pintarDetalle(liquidacion) {
         </details>
       </div>
     </div>
-    <section class="perfil-comp no-imprimir" aria-label="Perfil de compensación">
-      <div class="perfil-comp__quien">
-        <h2 class="perfil-comp__nombre">${escaparHtml(activo.nombre)}</h2>
-        <p class="perfil-comp__cargo">${escaparHtml(subtitulo)}</p>
+    <section class="perfil-comp perfil-comp--stitch no-imprimir" aria-label="Perfil de compensación">
+      <div class="perfil-comp__izq">
+        <div class="perfil-comp__quien">
+          <span class="perfil-comp__avatar" aria-hidden="true">${escaparHtml(inicialesActivo)}</span>
+          <div>
+            <h2 class="perfil-comp__nombre">${escaparHtml(activo.nombre)}</h2>
+            <p class="perfil-comp__cargo">${escaparHtml(subtitulo)}</p>
+          </div>
+        </div>
+        ${perfilCompensacion({ basico: basicoActivo, oportunidad: activo.comercial.oportunidad, imr, maximo, esquema: activo.transicion.esquema, conTransicion: conTransicionActivo, perfil })}
       </div>
-      ${perfilCompensacion({ basico: basicoActivo, oportunidad: activo.comercial.oportunidad, imr, maximo, esquema: activo.transicion.esquema, conTransicion: conTransicionActivo, perfil })}
+      <aside class="perfil-comp__der" aria-label="Resumen de pago del mes">
+        <div class="hero-pago__cabeza">
+          <span class="hero-pago__etiqueta">SE PAGA ESTE MES</span>
+          ${badgeEsquemaHero}
+        </div>
+        <p class="hero-pago__monto">${moneda(pagoMesActivo)}</p>
+        ${conTransicionActivo !== null ? `<p class="hero-pago__sub">Total del mes (básico + pago): <strong>${moneda(conTransicionActivo)}</strong></p>` : ""}
+        <div class="hero-gauge">
+          <div class="hero-gauge__cabeza">
+            <span>Puntaje total ponderado</span>
+            <strong>${scoreValHero === null || scoreValHero === undefined ? "Pendiente" : `${decimal(scoreValHero, 2)} pts`}</strong>
+          </div>
+          <div class="hero-gauge__pista">
+            <span class="hero-gauge__relleno" style="width:${pctScoreHero}%"></span>
+          </div>
+          <div class="hero-gauge__escala">${etiquetasHero}</div>
+        </div>
+      </aside>
     </section>
     ${liquidacion.resultados.map((item, indice) => htmlFicha(item, item.nombre === comercialVisible, {
       casoIndex: indice + 1,
@@ -3253,7 +3276,7 @@ export function pintarVistas() {
     if (nodo) nodo.focus({ preventScroll: true });
   };
   if (obtenerFacturacion().length === 0) {
-    ["panel-equipo", "panel-detalle", "panel-director", "panel-btl", "panel-control", "panel-exportar", "panel-escenarios"].forEach((id) => {
+    ["panel-equipo", "panel-detalle", "panel-director", "panel-btl", "panel-exportar"].forEach((id) => {
       const panel = document.getElementById(id);
       if (!panel) return;
       if (id === "panel-exportar") {
@@ -3272,9 +3295,7 @@ export function pintarVistas() {
   pintarDetalle(liquidacion);
   pintarDirector(liquidacion);
   pintarBtl(liquidacion);
-  pintarControl(liquidacion);
   pintarExportar(liquidacion);
-  pintarEscenarios(entradas, obtenerParametros(), liquidacion);
   restaurar();
 }
 

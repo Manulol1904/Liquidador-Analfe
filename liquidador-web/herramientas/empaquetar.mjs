@@ -63,7 +63,7 @@ for (const nombre of (await readdir(path.join(RAIZ, "plantillas"))).sort()) {
 
 let html = await leer("index.html");
 html = html.replace(/^\uFEFF/, "");
-html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (t, href) => `@@CSS:${href}@@`);
+html = html.replace(/<link rel="stylesheet" href="(?!https?:)([^"]+)">/g, (t, href) => `@@CSS:${href}@@`);
 for (const m of [...html.matchAll(/@@CSS:([^@]+)@@/g)]) {
   html = html.replace(m[0], () => `<style>/* ${m[1]} */\n${"\u0000"}</style>`.replace("\u0000", "@@CSSDATA@@"));
   html = html.replace("@@CSSDATA@@", await leer(m[1].replace(/\?.*$/, "")).then((c) => c.replace(/^\uFEFF/, "").replace(/<\/style/gi, "<\\/style")));

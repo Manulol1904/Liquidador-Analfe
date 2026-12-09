@@ -1,50 +1,52 @@
-/* css/tokens.css · Sistema visual del liquidador ANALFE (v24).
+/* css/tokens.css · Sistema visual del liquidador ANALFE (v26 · Fintech Ejecutivo).
    Un solo lugar para color, espacio, tipografía, radios y sombras.
-   Regla de color: azul institucional = marca y acciones; amarillo = SOLO valores editables;
-   verde/ámbar/rojo = estados. Sin fuentes externas: fuente del sistema. */
+   Regla de color: azul institucional = marca y acciones; amarillo crema = SOLO valores editables;
+   naranja suave = sobrecumplimiento; esmeralda/ámbar/rojo = estados.
+   Tipografía Plus Jakarta Sans + Inter con fallback nativo limpio para modo offline. */
 :root {
-  /* ---------- Marca (azul institucional ANALFE) ---------- */
+  /* ---------- Marca (azul institucional ANALFE refinado) ---------- */
   --color-primario-900: #0B2545;
-  --color-primario-800: #102D52;
+  --color-primario-800: #0F2D54;
   --color-primario-700: #13315C;
-  --color-primario-600: #1A4175;
-  --color-primario-500: #1F4E8C;
-  --color-primario-200: #C7D7EC;
-  --color-primario-100: #E3ECF7;
-  --color-primario-50:  #F2F6FB;
+  --color-primario-600: #1B457A;
+  --color-primario-500: #255899;
+  --color-primario-200: #CBD9EC;
+  --color-primario-100: #E8F0FA;
+  --color-primario-50:  #F3F7FD;
 
-  /* ---------- Neutros (gris frío) ---------- */
-  --color-neutro-900: #18212F;
-  --color-neutro-800: #283244;
-  --color-neutro-700: #3D4756;
-  --color-neutro-600: #555F6F;
-  --color-neutro-500: #6B7585;
-  --color-neutro-400: #98A1AF;
-  --color-neutro-300: #C9D0DA;
-  --color-neutro-200: #E2E7EE;
-  --color-neutro-150: #EAEEF3;
-  --color-neutro-100: #F1F4F8;
-  --color-neutro-50:  #F7F9FB;
+  /* ---------- Neutros (pizarra fintech) ---------- */
+  --color-neutro-900: #0F172A;
+  --color-neutro-800: #1E293B;
+  --color-neutro-700: #334155;
+  --color-neutro-600: #475569;
+  --color-neutro-500: #64748B;
+  --color-neutro-400: #94A3B8;
+  --color-neutro-300: #CBD5E1;
+  --color-neutro-200: #E2E8F0;
+  --color-neutro-150: #EDF2F7;
+  --color-neutro-100: #F1F5F9;
+  --color-neutro-50:  #F8FAFC;
   --color-neutro-0:   #FFFFFF;
 
   /* ---------- Estados ---------- */
-  --color-exito-700:   #1E7B4B;  --color-exito-100:   #E3F4EA;  --color-exito-200:   #BFE3CD;
-  --color-aviso-700:   #8A5A00;  --color-aviso-100:   #FFF3DC;  --color-aviso-200:   #F5D9A3;
-  --color-peligro-700: #B42318;  --color-peligro-100: #FDECEA;  --color-peligro-200: #F6C7C2;
+  --color-exito-700:   #059669;  --color-exito-100:   #ECFDF5;  --color-exito-200:   #A7F3D0;
+  --color-aviso-700:   #B45309;  --color-aviso-100:   #FFFBEB;  --color-aviso-200:   #FDE68A;
+  --color-peligro-700: #DC2626;  --color-peligro-100: #FEF2F2;  --color-peligro-200: #FECACA;
   --color-info-700:    var(--color-primario-500); --color-info-100: var(--color-primario-100);
 
-  /* ---------- Editable (amarillo: solo lo que el usuario puede cambiar) ---------- */
-  --color-editable-fondo: #FFF8D6;
-  --color-editable-borde: #E2BE3F;
-  --color-editable-foco:  #F2D35B;
+  /* ---------- Editable (amarillo crema: SOLO lo que el usuario puede cambiar) ---------- */
+  --color-editable-fondo: #FFFBEB;
+  --color-editable-borde: #E5B82E;
+  --color-editable-foco:  #F59E0B;
 
-  /* Acento (detalle de marca, con moderación) */
+  /* Acento institucional (dorado ANALFE, con moderación) */
   --color-acento-oro: #C9A227;
 
   /* ---------- Superficies ---------- */
-  --superficie-app:      #F4F6F9;
+  --superficie-app:      #F4F7FB;
   --superficie-tarjeta:  var(--color-neutro-0);
   --superficie-hundida:  var(--color-neutro-50);
+  --superficie-barra:    rgba(255, 255, 255, 0.88);
   --borde-suave:         var(--color-neutro-200);
   --borde-fuerte:        var(--color-neutro-300);
 
@@ -53,10 +55,11 @@
   --espacio-5: 24px; --espacio-6: 32px; --espacio-7: 48px; --espacio-8: 64px;
 
   /* ---------- Radios ---------- */
-  --radio-sm: 4px; --radio-md: 6px; --radio-lg: 10px; --radio-pill: 999px;
+  --radio-sm: 6px; --radio-md: 8px; --radio-lg: 12px; --radio-xl: 16px; --radio-pill: 999px;
 
-  /* ---------- Tipografía (escala fija, fuente del sistema) ---------- */
-  --fuente: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* ---------- Tipografía (Plus Jakarta Sans + Inter, fallback offline seguro) ---------- */
+  --fuente: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fuente-display: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --tipo-xs: 12px;    /* etiquetas, ayudas, encabezados de tabla */
   --tipo-sm: 13px;    /* tablas y texto secundario */
   --tipo-base: 14px;  /* texto */
@@ -68,23 +71,24 @@
   --peso-regular: 400; --peso-medio: 500; --peso-semibold: 600; --peso-bold: 700;
   --interlinea: 1.5; --interlinea-titulo: 1.25;
 
-  /* ---------- Sombras ---------- */
-  --sombra-sm: 0 1px 2px rgba(16, 32, 56, 0.06);
-  --sombra-md: 0 1px 3px rgba(16, 32, 56, 0.08), 0 4px 12px rgba(16, 32, 56, 0.04);
+  /* ---------- Sombras (elevación fintech sutil) ---------- */
+  --sombra-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --sombra-md: 0 4px 14px -2px rgba(15, 23, 42, 0.07), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --sombra-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
   --sombra-tarjeta: var(--sombra-sm);
-  --anillo-foco: 0 0 0 3px rgba(31, 78, 140, 0.22);
+  --anillo-foco: 0 0 0 3px rgba(19, 49, 92, 0.16);
 
   /* ---------- Controles ---------- */
   --alto-control: 36px;
   --alto-control-sm: 30px;
-  --alto-barra: 56px;
+  --alto-barra: 60px;
 
   /* ---------- Tablas ---------- */
   --tabla-cabeza-fondo: var(--color-neutro-50);
-  --tabla-cabeza-texto: var(--color-neutro-600);
+  --tabla-cabeza-texto: var(--color-neutro-500);
   --tabla-borde: var(--color-neutro-150);
-  --tabla-hover: var(--color-primario-50);
-  --tabla-total-fondo: var(--color-neutro-100);
+  --tabla-hover: #F8FAFE;
+  --tabla-total-fondo: var(--color-neutro-50);
 
   /* Alias heredados (los usa estilos.css) */
   --color-primario: var(--color-primario-700);
@@ -98,14 +102,14 @@
   --radio: var(--radio-lg);
   --sombra: var(--sombra-tarjeta);
 
-  /* Colores de apoyo (avisos y sobrecumplimiento), ahora más sobrios */
+  /* Colores de apoyo (avisos y sobrecumplimiento, diferenciados del amarillo editable) */
   --color-aviso-fondo: var(--color-aviso-100);
   --color-aviso-texto: var(--color-aviso-700);
   --color-aviso-borde: var(--color-aviso-200);
-  --color-sobrecumple-fondo: #FFF1E0;
-  --color-sobrecumple-texto: #7A4100;
-  --color-sobrecumple-marca: #F3B26B;
-  --color-sobrecumple-marca-texto: #4A2600;
+  --color-sobrecumple-fondo: #FFF3E6;
+  --color-sobrecumple-texto: #9A3412;
+  --color-sobrecumple-marca: #FB923C;
+  --color-sobrecumple-marca-texto: #431407;
 
   /* Contenedor */
   --ancho-contenido: min(1680px, 100% - 2 * clamp(16px, 3vw, 48px));

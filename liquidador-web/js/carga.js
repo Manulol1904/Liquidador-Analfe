@@ -960,7 +960,18 @@ export function iniciarCarga(contenedor) {
   }
 
   contenedor.innerHTML = `
-    <h2 class="titulo-pagina">Cargar datos</h2>
+    <div class="cargar-cabecera">
+      <div>
+        <p class="cargar-eyebrow">PASO 1 DE 9 · INGESTA DE ARCHIVOS</p>
+        <h2 class="titulo-pagina">Cargar datos del período</h2>
+        <p class="nota-cabecera">Sube los archivos Excel de facturación y márgenes para calcular la liquidación del mes. Todo se procesa localmente en tu navegador.</p>
+      </div>
+      <div class="progreso-carga" id="progreso-carga" aria-live="polite">
+        <span class="progreso-carga__punto" aria-hidden="true"></span>
+        <span class="progreso-carga__texto">0 de 4 insumos listos</span>
+        <span class="progreso-carga__barra" aria-hidden="true"><span class="progreso-carga__relleno" style="width:0%"></span></span>
+      </div>
+    </div>
     <div class="cargar-archivos">
       <article class="tarjeta tarjeta-archivo">
         ${zonaArchivo("facturacion", "Producción", true, "Facturación del mes (hoja Facturacion + Misión Int. / BTL). Sirve el Excel nacional «FACTURACION A NIVEL NACIONAL…».")}
@@ -977,12 +988,20 @@ export function iniciarCarga(contenedor) {
         <div class="zona-error" data-error="baseSocial"></div>
         <p class="nota-union" id="nota-base-social"></p>
       </article>
-      <article class="tarjeta tarjeta-archivo">
-        <h3>Encabezados de los comerciales (opcional)</h3>
-        <p class="zona-ayuda">Nombre oficial, documento, cargo y referencia de mercado. Datos personales: se quedan en este computador.</p>
-        <label class="boton" for="archivo-encabezados">Cargar encabezados (.json)</label>
-        <input class="sr-solo" type="file" id="archivo-encabezados" accept=".json,application/json">
-        <p class="nota-union" id="nota-encabezados"></p>
+      <article class="tarjeta tarjeta-archivo tarjeta-encabezados">
+        <div class="zona-archivo__cabeza">
+          <strong class="zona-titulo">Encabezados comerciales (.json)</strong>
+          <span class="badge badge--neutro" id="badge-encabezados">Opcional</span>
+        </div>
+        <p class="zona-ayuda">Nombre oficial, documento, cargo y referencia de mercado para perfiles y reportes.</p>
+        <div class="encabezados-caja">
+          <span class="badge badge--info-privado">Procesamiento local · sin subir datos</span>
+          <p class="nota-union" id="nota-encabezados"></p>
+        </div>
+        <div class="zona-acciones">
+          <label class="boton" for="archivo-encabezados">Cargar encabezados (.json)</label>
+          <input class="sr-solo" type="file" id="archivo-encabezados" accept=".json,application/json">
+        </div>
       </article>
     </div>
     ${htmlSeccionBtl()}
@@ -993,7 +1012,15 @@ export function iniciarCarga(contenedor) {
         <p class="nota-union" id="nota-btl"></p>
       </article>
     </details>
-    <div class="acciones-derecha">
+    <div class="barra-validacion-carga">
+      <div class="barra-validacion-carga__estado">
+        <p class="barra-validacion-carga__titulo">ESTADO DE VALIDACIÓN AUTOMÁTICA</p>
+        <div class="barra-validacion-carga__chips" id="chips-validacion-carga">
+          <span class="badge badge--neutro">Facturación pendiente</span>
+          <span class="badge badge--neutro">Márgenes pendientes</span>
+          <span class="badge badge--exito">✓ Procesamiento local seguro</span>
+        </div>
+      </div>
       <button type="button" class="boton boton--primario" id="ir-resultados" disabled>Ver resultados del equipo →</button>
     </div>
     <section class="columnas-panel" id="panel-columnas" hidden>
@@ -1079,6 +1106,26 @@ export function iniciarCarga(contenedor) {
       dato: btl ? plural(btl.eventos, "evento", "eventos") : "",
     });
     contenedor.querySelector("#ir-resultados").disabled = !(facturas && produccion);
+    const enc = estadoDeEncabezados();
+    const listos = [Boolean(facturas), Boolean(produccion), Boolean(baseSocial), Boolean(enc?.origen)].filter(Boolean).length;
+    const prog = contenedor.querySelector("#progreso-carga");
+    if (prog) {
+      prog.querySelector(".progreso-carga__texto").textContent = `${listos} de 4 insumos listos`;
+      prog.querySelector(".progreso-carga__relleno").style.width = `${(listos / 4) * 100}%`;
+    }
+    const badgeEnc = contenedor.querySelector("#badge-encabezados");
+    if (badgeEnc) {
+      badgeEnc.className = enc?.origen ? "badge badge--exito" : "badge badge--neutro";
+      badgeEnc.textContent = enc?.origen ? "Cargado ✓" : "Opcional";
+    }
+    const chipsVal = contenedor.querySelector("#chips-validacion-carga");
+    if (chipsVal) {
+      chipsVal.innerHTML = [
+        facturas ? `<span class="badge badge--exito">✓ Facturación cargada</span>` : `<span class="badge badge--neutro">Facturación pendiente</span>`,
+        produccion ? `<span class="badge badge--exito">✓ Márgenes cargados</span>` : `<span class="badge badge--neutro">Márgenes pendientes</span>`,
+        `<span class="badge badge--exito">✓ Procesamiento local seguro</span>`,
+      ].join("");
+    }
   }
 
   /** Abre o cierra el panel de columnas de un archivo. */
